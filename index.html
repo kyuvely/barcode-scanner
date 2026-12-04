@@ -986,12 +986,15 @@
           var cName = r.c && r.c[0];
           var cBarcode = r.c && r.c[1];
           var vName = cName && cName.v != null ? String(cName.v).trim() : '';
-          var vBarcode = cBarcode && cBarcode.v != null ? String(cBarcode.v).trim() : '';
+          var vBarcodeRaw = cBarcode && (cBarcode.v != null || cBarcode.f != null)
+            ? String(cBarcode.v != null ? cBarcode.v : cBarcode.f).trim()
+            : '';
           var rowNum = idx + 1;
 
           if (!vName) return;
           if (rowNum === 1 && vName === '상품명') return;
-          if (vBarcode) return;
+          // B열에 숫자뿐 아니라 '바코드없음' 등 어떤 값이든 존재하면 목록에서 제외
+          if (vBarcodeRaw !== '') return;
 
           out.push({
             name: vName,
