@@ -57,6 +57,10 @@
   }
   .item-info { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .p-name { font-size: 16px; font-weight: 600; word-break: break-word; }
+  .p-row-tag {
+    font-size: 11px; font-weight: 700; color: var(--muted);
+    padding: 2px 6px; border-radius: 6px; background: var(--bg);
+  }
   .p-code {
     font-size: 18px;
     font-weight: 800;
@@ -256,6 +260,7 @@
   var confirmAddBtn = document.getElementById('confirmAddBtn');
   var cancelAddBtn = document.getElementById('cancelAddBtn');
 
+  // [{ name: '상품명', sheetRow: 2, barcode: '', format: '', dupWith: '', isManual: false, sent: false }, ...]
   var items = [];
   var loading = false;
   var loadFailed = false;
@@ -274,13 +279,13 @@
   }
 
   function hasUnsavedWork() {
-    return scanning || sending || items.some(function (it) {
+    return sending || items.some(function (it) {
       return (!!it.barcode && !it.sent) || (!!it.isManual && !it.sent);
     });
   }
 
   window.addEventListener('beforeunload', function (e) {
-    if (allowLeave || !hasUnsavedWork()) return;
+    if (allowLeave || scanning || !hasUnsavedWork()) return;
     e.preventDefault();
     e.returnValue = '';
   });
@@ -297,27 +302,33 @@
     }
   });
 
+  // 카메라 열릴 때 히스토리 상태 추가 -> 뒤로가기 시 카메라만 닫고 앱은 유지
+  function pushCameraHistoryState() {
+    try {
+      history.pushState({ cameraOpen: true }, '', location.href);
+    } catch (e) {}
+  }
+
   (function initBackGuard() {
     try {
-      history.pushState({ guard: true }, '', location.href);
-      window.addEventListener('popstate', function () {
+      history.replaceState({ appRoot: true }, '', location.href);
+      window.addEventListener('popstate', function (e) {
         if (allowLeave) return;
-        if (scanning) {
-          history.pushState({ guard: true }, '', location.href);
+
+        // 스캔 카메라가 열려 있으면 페이지 이탈 없이 카메라만 닫음
+        if (scanning || overlay.classList.contains('open')) {
           closeOverlay();
           setStatus('카메라 스캔을 닫았습니다.', 'ok');
           return;
         }
+
         if (hasUnsavedWork()) {
           if (confirm('전송되지 않은 바코드 내역이 사라질 수 있습니다. 뒤로 이동하시겠습니까?')) {
             allowLeave = true;
             history.back();
           } else {
-            history.pushState({ guard: true }, '', location.href);
+            history.pushState({ appRoot: true }, '', location.href);
           }
-        } else {
-          allowLeave = true;
-          history.back();
         }
       });
     } catch (e) {}
@@ -425,7 +436,8 @@
       if (!items[i].barcode) continue;
       for (var j = 0; j < i; j++) {
         if (items[j].barcode && items[j].barcode === items[i].barcode) {
-          items[i].dupWith = items[j].name;
+          var label = items[j].name + (items[j].sheetRow ? ' (' + items[j].sheetRow + '행)' : '');
+          items[i].dupWith = label;
           break;
         }
       }
@@ -435,10 +447,10 @@
   function applyScannedResult(targetIdx, text, fmt) {
     if (targetIdx < 0 || !items[targetIdx]) return;
 
-    var existingName = '';
+    var existingLabel = '';
     for (var i = 0; i < items.length; i++) {
       if (i !== targetIdx && items[i].barcode && items[i].barcode === text) {
-        existingName = items[i].name;
+        existingLabel = items[i].name + (items[i].sheetRow ? ' (' + items[i].sheetRow + '행)' : '');
         break;
       }
     }
@@ -447,14 +459,14 @@
     items[targetIdx].format = fmt || '';
     items[targetIdx].sent = false;
     recomputeDuplicates();
-    if (existingName) {
-      items[targetIdx].dupWith = existingName;
+    if (existingLabel) {
+      items[targetIdx].dupWith = existingLabel;
     }
 
     renderList();
 
-    if (existingName) {
-      setStatus('이미 스캔된 바코드 : ' + existingName + ' (중복 바코드는 전송되지 않습니다)', 'warn');
+    if (existingLabel) {
+      setStatus('이미 스캔된 바코드 : ' + existingLabel + ' (중복 바코드는 전송되지 않습니다)', 'warn');
       if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (e) {} }
     } else {
       setStatus('[' + items[targetIdx].name + '] 바코드 입력됨: ' + formatBarcode(text, fmt) + (fmt ? ' (' + fmt + ')' : ''), 'ok');
@@ -462,7 +474,7 @@
     }
 
     document.dispatchEvent(new CustomEvent('barcode-scanned', {
-      detail: { index: targetIdx, code: text, format: fmt, duplicateWith: existingName }
+      detail: { index: targetIdx, code: text, format: fmt, duplicateWith: existingLabel }
     }));
   }
 
@@ -634,12 +646,14 @@
 
   function openScannerForIndex(idx) {
     activeIndex = idx;
-    var itemName = items[idx] ? items[idx].name : '바코드 스캔';
+    var it = items[idx];
+    var itemName = it ? (it.name + (it.sheetRow ? ' (' + it.sheetRow + '행)' : '')) : '바코드 스캔';
     scanTargetLabel.textContent = itemName;
 
     setStatus('');
     setHint('카메라 여는 중…', '');
     hintSub.textContent = '';
+    pushCameraHistoryState();
     overlay.classList.add('open');
 
     if (typeof Html5Qrcode === 'undefined') {
@@ -689,13 +703,17 @@
       });
   }
 
-  // ===== Google Apps Script 시트 전송 연동 (A열 상품명, B열 바코드만 전송) =====
+  // ===== Google Apps Script 시트 전송 연동 (행 단위 row 지정 + A·B열 저장) =====
   function sendRecordsToSheet(records) {
     var abRows = records.map(function (r) {
-      return {
+      var obj = {
         a: String(r.name || '').trim(),
         b: String(r.barcode || '').trim()
       };
+      if (r.sheetRow) {
+        obj.row = r.sheetRow;
+      }
+      return obj;
     }).filter(function (row) {
       return !!row.a && !!row.b;
     });
@@ -716,7 +734,6 @@
     var item = items[idx];
     if (!item || !item.barcode) return;
 
-    // 중복된 바코드는 전송 차단
     if (item.dupWith) {
       setStatus('이미 스캔된 바코드 : ' + item.dupWith + ' — 중복 바코드는 전송할 수 없습니다.', 'warn');
       return;
@@ -724,7 +741,8 @@
 
     var record = [{
       name: item.name,
-      barcode: item.barcode
+      barcode: item.barcode,
+      sheetRow: item.sheetRow || 0
     }];
 
     sending = true;
@@ -771,7 +789,8 @@
     var records = targets.map(function (it) {
       return {
         name: it.name,
-        barcode: it.barcode
+        barcode: it.barcode,
+        sheetRow: it.sheetRow || 0
       };
     });
 
@@ -797,7 +816,7 @@
       });
   }
 
-  // ===== 상품 목록 (Google 시트 A열 상품명, B열에 이미 바코드가 있으면 제외) =====
+  // ===== 상품 목록 (동일 상품명 중복 허용, 시트 행 번호 보존, B열 바코드 있으면 제외) =====
   var SHEET_ID = '1Z6NEcJCwV3ZxJ_3qNqL0ny-TeJR0R2KDfCBAkWSR9uM';
   var SHEET_GID = '1740896834';
 
@@ -813,17 +832,23 @@
       var timer = setTimeout(function () { finish(reject, new Error('timeout')); }, 12000);
       window[cb] = function (res) {
         if (!res || res.status !== 'ok' || !res.table) { finish(reject, new Error('bad')); return; }
-        var seen = {}, out = [];
-        res.table.rows.forEach(function (r) {
+        var out = [];
+        res.table.rows.forEach(function (r, idx) {
           var cName = r.c && r.c[0];
           var cBarcode = r.c && r.c[1];
           var vName = cName && cName.v != null ? String(cName.v).trim() : '';
           var vBarcode = cBarcode && cBarcode.v != null ? String(cBarcode.v).trim() : '';
-          if (!vName || vName === '상품명' || seen[vName]) return;
+          var rowNum = idx + 1;
+
+          if (!vName) return;
+          if (rowNum === 1 && vName === '상품명') return;
           // B열에 이미 바코드가 있으면 목록에서 제외
           if (vBarcode) return;
-          seen[vName] = true;
-          out.push(vName);
+
+          out.push({
+            name: vName,
+            sheetRow: rowNum
+          });
         });
         finish(resolve, out);
       };
@@ -833,6 +858,14 @@
         '&tqx=' + encodeURIComponent('responseHandler:' + cb);
       document.head.appendChild(tag);
     });
+  }
+
+  function countDuplicateNames() {
+    var counts = {};
+    items.forEach(function (it) {
+      counts[it.name] = (counts[it.name] || 0) + 1;
+    });
+    return counts;
   }
 
   function updateSendAllButton() {
@@ -867,7 +900,9 @@
       return;
     }
 
+    var nameCounts = countDuplicateNames();
     var frag = document.createDocumentFragment();
+
     items.forEach(function (item, idx) {
       var li = document.createElement('li');
       if (item.dupWith) {
@@ -883,6 +918,14 @@
       nameSpan.className = 'p-name';
       nameSpan.textContent = item.name;
       info.appendChild(nameSpan);
+
+      // 같은 상품명이 여러 행에 있을 때 어느 행(몇 번째 항목)인지 구분 표시
+      if (nameCounts[item.name] > 1) {
+        var rowTag = document.createElement('span');
+        rowTag.className = 'p-row-tag';
+        rowTag.textContent = item.sheetRow ? (item.sheetRow + '행') : ('#' + (idx + 1));
+        info.appendChild(rowTag);
+      }
 
       if (item.barcode) {
         var codeSpan = document.createElement('span');
@@ -942,7 +985,17 @@
     renderList();
     loadProducts()
       .then(function (list) {
-        items = list.map(function (name) { return { name: name, barcode: '', format: '', dupWith: '', isManual: false, sent: false }; });
+        items = list.map(function (entry) {
+          return {
+            name: entry.name,
+            sheetRow: entry.sheetRow,
+            barcode: '',
+            format: '',
+            dupWith: '',
+            isManual: false,
+            sent: false
+          };
+        });
       })
       .catch(function () {
         loadFailed = true;
@@ -970,7 +1023,7 @@
       newProductInput.focus();
       return;
     }
-    items.push({ name: val, barcode: '', format: '', dupWith: '', isManual: true, sent: false });
+    items.push({ name: val, sheetRow: 0, barcode: '', format: '', dupWith: '', isManual: true, sent: false });
     newProductInput.value = '';
     addBox.classList.remove('open');
     renderList();
