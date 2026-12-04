@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>바코드 스캔 목록 v21</title>
+<title>바코드 스캔 목록 v22</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <style>
   :root {
@@ -199,6 +199,7 @@
   #hintMain[data-state="read"] { color: #ffffff; }
   #hintMain[data-state="ok"] { color: #8fe3b0; }
   #hintMain[data-state="warn"] { color: #ffd479; font-weight: 700; font-size: 17px; }
+  #hintMain[data-state="multi"] { color: #ffb4a8; font-weight: 700; font-size: 17px; }
   #photoBtn {
     display: none;
     margin: 12px auto 0;
@@ -396,10 +397,21 @@
     statusEl.className = 'status' + (type ? ' ' + type : '');
   }
 
+  var photoBtnSticky = false;
+  var struggleTicks = 0;
+
+  function showPhotoBtnSticky() {
+    photoBtnSticky = true;
+    photoBtn.classList.add('show');
+  }
+
   function setHint(text, state) {
     if (hint.textContent !== text) hint.textContent = text;
     hint.setAttribute('data-state', state || '');
-    photoBtn.classList.toggle('show', state === 'warn');
+    if (state === 'warn') {
+      photoBtnSticky = true;
+    }
+    photoBtn.classList.toggle('show', photoBtnSticky);
   }
 
   function stopCamera() {
@@ -410,6 +422,8 @@
   }
 
   function closeOverlay() {
+    photoBtnSticky = false;
+    struggleTicks = 0;
     photoBtn.classList.remove('show');
     return stopCamera().then(function () {
       overlay.classList.remove('open');
@@ -459,8 +473,18 @@
     if (!checkDigitOk(text)) return;
     var now = Date.now();
     lastDecode = now;
-    if (text === cand && now - candTime <= MATCH_WINDOW) { candCount++; }
-    else { cand = text; candCount = 1; }
+    if (text === cand && now - candTime <= MATCH_WINDOW) {
+      candCount++;
+    } else {
+      var isMultiDecode = (cand && text !== cand && (now - candTime) <= 1200);
+      cand = text;
+      candCount = 1;
+      candTime = now;
+      if (isMultiDecode) {
+        setHint('바코드가 여러 개 인식돼요.\n하나만 화면에 비춰주세요', 'multi');
+        return;
+      }
+    }
     candTime = now;
     if (candCount < NEED_MATCHES) { setHint('확인 중… 그대로 유지해 주세요', 'ok'); return; }
     cand = ''; candCount = 0;
@@ -640,7 +664,7 @@
       }
     }
 
-    var seen = new Uint8Array(bw * bh), best = null;
+    var seen = new Uint8Array(bw * bh), best = null, validClusters = 0;
     for (var s = 0; s < grid.length; s++) {
       if (!grid[s] || seen[s]) continue;
       var stack = [s], cnt = 0, minx = bw, maxx = 0, miny = bh, maxy = 0;
@@ -656,13 +680,18 @@
           if (q >= 0 && grid[q] && !seen[q]) { seen[q] = 1; stack.push(q); }
         }
       }
+      var cw = maxx - minx + 1, ch = maxy - miny + 1;
+      var cdens = cnt / (cw * ch);
+      if (cnt >= DETECT_MIN_BLOCKS && cdens >= 0.45) {
+        validClusters++;
+      }
       if (!best || cnt > best.cnt) best = { cnt: cnt, minx: minx, maxx: maxx, miny: miny, maxy: maxy };
     }
-    if (!best) return { found: false };
+    if (!best) return { found: false, multi: false };
     var wB = best.maxx - best.minx + 1, hB = best.maxy - best.miny + 1;
     var density = best.cnt / (wB * hB);
     var found = best.cnt >= DETECT_MIN_BLOCKS && density >= 0.45;
-    return { found: found, widthFrac: Math.max(wB / bw, hB / bh) };
+    return { found: found, multi: validClusters >= 2, widthFrac: Math.max(wB / bw, hB / bh) };
   }
 
   function analyzeTick() {
@@ -678,15 +707,30 @@
       return;
     }
     missCount = 0;
+
+    if (r.multi) {
+      setHint('바코드가 여러 개 보여요.\n하나만 화면에 비춰주세요', 'multi');
+      return;
+    }
+
     var now = Date.now();
     if (!seenSince) seenSince = now;
     var dur = now - seenSince;
 
     if (r.widthFrac < NEAR_FRAC) {
+      struggleTicks++;
+      if (struggleTicks >= 6) {
+        showPhotoBtnSticky();
+      }
       setHint('바코드가 보여요. 더 가까이 가져가 주세요', 'close');
     } else if (dur < HELP_AFTER_MS) {
+      struggleTicks++;
+      if (struggleTicks >= 6) {
+        showPhotoBtnSticky();
+      }
       setHint('바코드를 읽는 중… 초점을 맞추고 있어요', 'read');
     } else {
+      showPhotoBtnSticky();
       setHint('인식이 어려운 바코드예요.\n사진으로 찍어서 읽어주세요', 'warn');
     }
   }
@@ -707,6 +751,9 @@
     var itemName = it ? (it.name + (it.sheetRow ? ' (' + it.sheetRow + '행)' : '')) : '바코드 스캔';
     scanTargetLabel.textContent = itemName;
 
+    photoBtnSticky = false;
+    struggleTicks = 0;
+    photoBtn.classList.remove('show');
     setStatus('');
     setHint('카메라 여는 중…', '');
     hintSub.textContent = '';
