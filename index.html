@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>바코드 스캔 목록 v22</title>
+<title>바코드 스캔 목록 v23</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <style>
   :root {
@@ -222,6 +222,164 @@
   #photoBtn:active { transform: scale(0.98); }
   #hintSub { color: #8a939c; font-size: 12px; margin-top: 8px; }
   #errmsg { color: #ffb4a8; padding: 0 20px; text-align: center; line-height: 1.5; }
+
+  #photoReview {
+    display: none;
+    flex: 1;
+    width: 100%;
+    overflow-y: auto;
+    padding: 12px 18px calc(env(safe-area-inset-bottom, 0px) + 24px);
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    background: #0d1117;
+  }
+  #photoReview.open {
+    display: flex;
+  }
+  #photoPreviewWrap {
+    width: 100%;
+    max-width: 440px;
+    background: #161b22;
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 160px;
+    max-height: 38vh;
+  }
+  #photoPreviewImg {
+    width: 100%;
+    max-height: 38vh;
+    object-fit: contain;
+    display: block;
+  }
+  #photoResultCard {
+    width: 100%;
+    max-width: 440px;
+    background: #161b22;
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 14px;
+    padding: 14px 16px;
+    text-align: center;
+  }
+  #photoResultCard.ok {
+    border-color: #5ccf92;
+    background: rgba(29, 122, 70, 0.22);
+  }
+  #photoResultCard.fail {
+    border-color: #fb7185;
+    background: rgba(190, 18, 60, 0.22);
+  }
+  #photoResultLabel {
+    font-size: 13px;
+    color: #98a2ad;
+    margin-bottom: 6px;
+  }
+  #photoResultValue {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
+    color: #ffffff;
+    word-break: break-all;
+    white-space: pre-line;
+    line-height: 1.4;
+  }
+  #photoResultCard.ok #photoResultValue {
+    color: #8fe3b0;
+  }
+  #photoResultCard.fail #photoResultValue {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0;
+    color: #ffb4a8;
+  }
+  #photoManualBox {
+    display: none;
+    width: 100%;
+    max-width: 440px;
+    background: #161b22;
+    border: 1.5px solid #6f93ff;
+    border-radius: 14px;
+    padding: 10px;
+    gap: 8px;
+    align-items: center;
+  }
+  #photoManualBox.open {
+    display: flex;
+  }
+  #photoManualInput {
+    flex: 1;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 10px;
+    background: #0d1117;
+    color: #ffffff;
+    font: inherit;
+    font-size: 18px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  #photoManualInput::placeholder {
+    color: #66707a;
+    font-weight: 400;
+    font-size: 15px;
+  }
+  #photoManualApplyBtn {
+    flex: none;
+    padding: 12px 16px;
+    border: 0;
+    border-radius: 10px;
+    background: #1f4fd8;
+    color: #ffffff;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  #photoManualApplyBtn:active { transform: scale(0.98); }
+
+  #photoReviewActions {
+    width: 100%;
+    max-width: 440px;
+    display: flex;
+    gap: 8px;
+  }
+  #photoReviewActions button {
+    flex: 1;
+    padding: 14px 10px;
+    border-radius: 12px;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  #photoReviewActions button:active { transform: scale(0.98); }
+  #photoConfirmBtn {
+    display: none;
+    border: 0;
+    background: #1d7a46;
+    color: #ffffff;
+  }
+  #photoConfirmBtn.show {
+    display: inline-block;
+  }
+  #photoRetakeBtn {
+    border: 0;
+    background: #ffd479;
+    color: #16202a;
+  }
+  #photoManualBtn {
+    border: 1px solid rgba(255,255,255,0.25);
+    background: rgba(255,255,255,0.12);
+    color: #ffffff;
+  }
 </style>
 </head>
 <body>
@@ -265,10 +423,28 @@
     <button class="close" id="closeBtn" type="button">닫기</button>
   </header>
   <div id="reader"></div>
-  <div class="hint">
+  <div class="hint" id="liveHintWrap">
     <div id="hintMain" role="status" aria-live="polite">바코드를 화면에 비춰주세요</div>
     <button id="photoBtn" type="button">📷 사진 촬영으로 인식</button>
     <div id="hintSub"></div>
+  </div>
+  <div id="photoReview" aria-live="polite">
+    <div id="photoPreviewWrap">
+      <img id="photoPreviewImg" alt="촬영된 바코드 사진">
+    </div>
+    <div id="photoResultCard">
+      <div id="photoResultLabel">사진 분석 결과</div>
+      <div id="photoResultValue">분석 중…</div>
+    </div>
+    <div id="photoManualBox">
+      <input id="photoManualInput" type="text" inputmode="numeric" placeholder="바코드 번호 직접 입력" autocomplete="off">
+      <button id="photoManualApplyBtn" type="button">입력</button>
+    </div>
+    <div id="photoReviewActions">
+      <button id="photoConfirmBtn" type="button">확인</button>
+      <button id="photoRetakeBtn" type="button">재촬영</button>
+      <button id="photoManualBtn" type="button">직접입력</button>
+    </div>
   </div>
 </div>
 
@@ -288,8 +464,24 @@
   var statusEl = document.getElementById('status');
   var hint = document.getElementById('hintMain');
   var hintSub = document.getElementById('hintSub');
+  var readerEl = document.getElementById('reader');
+  var liveHintWrap = document.getElementById('liveHintWrap');
   var photoBtn = document.getElementById('photoBtn');
   var photoInput = document.getElementById('photoInput');
+  var photoReview = document.getElementById('photoReview');
+  var photoPreviewImg = document.getElementById('photoPreviewImg');
+  var photoResultCard = document.getElementById('photoResultCard');
+  var photoResultLabel = document.getElementById('photoResultLabel');
+  var photoResultValue = document.getElementById('photoResultValue');
+  var photoManualBox = document.getElementById('photoManualBox');
+  var photoManualInput = document.getElementById('photoManualInput');
+  var photoManualApplyBtn = document.getElementById('photoManualApplyBtn');
+  var photoConfirmBtn = document.getElementById('photoConfirmBtn');
+  var photoRetakeBtn = document.getElementById('photoRetakeBtn');
+  var photoManualBtn = document.getElementById('photoManualBtn');
+  var photoPreviewUrl = '';
+  var pendingPhotoCode = '';
+  var pendingPhotoFmt = '';
   var plist = document.getElementById('plist');
   var sendAllBtn = document.getElementById('sendAllBtn');
   var refreshBtn = document.getElementById('refreshBtn');
@@ -421,10 +613,31 @@
     return scanner.stop().then(function () { scanner.clear(); }).catch(function () {});
   }
 
+  function resetPhotoReviewUI() {
+    pendingPhotoCode = '';
+    pendingPhotoFmt = '';
+    photoReview.classList.remove('open');
+    photoManualBox.classList.remove('open');
+    photoManualInput.value = '';
+    photoConfirmBtn.classList.remove('show');
+    photoResultCard.className = '';
+    photoResultLabel.textContent = '사진 분석 결과';
+    photoResultValue.textContent = '';
+    readerEl.style.display = '';
+    liveHintWrap.style.display = '';
+    if (photoPreviewUrl) {
+      try { URL.revokeObjectURL(photoPreviewUrl); } catch (e) {}
+      photoPreviewUrl = '';
+    }
+    photoPreviewImg.removeAttribute('src');
+  }
+
   function closeOverlay() {
     photoBtnSticky = false;
     struggleTicks = 0;
     photoBtn.classList.remove('show');
+    resetPhotoReviewUI();
+    resetPhotoReviewUI();
     return stopCamera().then(function () {
       overlay.classList.remove('open');
       activeIndex = -1;
@@ -573,18 +786,80 @@
     photoBtn.classList.add('show');
   }
 
-  photoBtn.addEventListener('click', function () {
+  function triggerPhotoCapture() {
+    capturingPhoto = true;
     photoInput.value = '';
     photoInput.click();
+    setTimeout(function () { capturingPhoto = false; }, 15000);
+  }
+
+  photoBtn.addEventListener('click', triggerPhotoCapture);
+  photoRetakeBtn.addEventListener('click', triggerPhotoCapture);
+
+  photoConfirmBtn.addEventListener('click', function () {
+    if (!pendingPhotoCode) return;
+    var targetIdx = activeIndex;
+    var code = pendingPhotoCode;
+    var fmt = pendingPhotoFmt;
+    closeOverlay().then(function () {
+      applyScannedResult(targetIdx, code, fmt);
+    });
+  });
+
+  photoManualBtn.addEventListener('click', function () {
+    photoManualBox.classList.add('open');
+    if (pendingPhotoCode && !photoManualInput.value) {
+      photoManualInput.value = pendingPhotoCode;
+    }
+    photoManualInput.focus();
+  });
+
+  function applyManualPhotoBarcode() {
+    var manualVal = photoManualInput.value.replace(/\s+/g, '').trim();
+    if (!manualVal) {
+      photoManualInput.focus();
+      return;
+    }
+    var targetIdx = activeIndex;
+    closeOverlay().then(function () {
+      applyScannedResult(targetIdx, manualVal, '');
+    });
+  }
+
+  photoManualApplyBtn.addEventListener('click', applyManualPhotoBarcode);
+  photoManualInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      applyManualPhotoBarcode();
+    }
   });
 
   photoInput.addEventListener('change', function () {
+    capturingPhoto = false;
     var file = photoInput.files && photoInput.files[0];
     if (!file) return;
-    var targetIdx = activeIndex;
 
-    setHint('사진에서 바코드를 분석하는 중…', 'read');
-    photoBtn.classList.remove('show');
+    // 라이브 카메라를 중지하고 사진 확인 화면으로 전환
+    stopCamera();
+    readerEl.style.display = 'none';
+    liveHintWrap.style.display = 'none';
+    photoReview.classList.add('open');
+
+    pendingPhotoCode = '';
+    pendingPhotoFmt = '';
+    photoConfirmBtn.classList.remove('show');
+    photoManualBox.classList.remove('open');
+    photoManualInput.value = '';
+
+    if (photoPreviewUrl) {
+      try { URL.revokeObjectURL(photoPreviewUrl); } catch (e) {}
+    }
+    photoPreviewUrl = URL.createObjectURL(file);
+    photoPreviewImg.src = photoPreviewUrl;
+
+    photoResultCard.className = '';
+    photoResultLabel.textContent = '사진 분석 중…';
+    photoResultValue.textContent = '바코드를 읽고 있습니다';
 
     var opts = {
       experimentalFeatures: { useBarCodeDetectorIfSupported: true },
@@ -597,27 +872,36 @@
     try {
       fileScanner = new Html5Qrcode('fileReader', opts);
     } catch (e) {
-      setHint('사진 분석기를 준비하지 못했습니다.\n다시 촬영해 주세요', 'warn');
+      photoResultCard.className = 'fail';
+      photoResultLabel.textContent = '인식 실패';
+      photoResultValue.textContent = '사진 분석기를 준비하지 못했습니다.\n재촬영하거나 직접입력해 주세요.';
       return;
     }
 
     fileScanner.scanFileV2(file, false)
       .then(function (decodedResult) {
         try { fileScanner.clear(); } catch (e) {}
-        var decodedText = decodedResult && decodedResult.decodedText ? decodedResult.decodedText : '';
+        var decodedText = decodedResult && decodedResult.decodedText ? String(decodedResult.decodedText).trim() : '';
         if (!decodedText || isQrOr2DFormat(decodedResult, decodedText)) {
-          setHint('QR코드이거나 상품 바코드가 아닙니다.\n바코드 부분을 다시 촬영해 주세요', 'warn');
+          photoResultCard.className = 'fail';
+          photoResultLabel.textContent = '바코드 인식 실패';
+          photoResultValue.textContent = 'QR코드이거나 상품 바코드가 아닙니다.\n재촬영하거나 직접입력해 주세요.';
           return;
         }
         var fmt = '';
         try { fmt = decodedResult.result.format.formatName; } catch (e) {}
-        closeOverlay().then(function () {
-          applyScannedResult(targetIdx, decodedText, fmt);
-        });
+        pendingPhotoCode = decodedText;
+        pendingPhotoFmt = fmt;
+        photoResultCard.className = 'ok';
+        photoResultLabel.textContent = '인식된 바코드' + (fmt ? ' (' + fmt + ')' : '');
+        photoResultValue.textContent = formatBarcode(decodedText, fmt);
+        photoConfirmBtn.classList.add('show');
       })
       .catch(function () {
         try { fileScanner.clear(); } catch (e) {}
-        setHint('사진에서 바코드를 찾지 못했습니다.\n바코드가 선명하게 나오도록 다시 촬영해 주세요', 'warn');
+        photoResultCard.className = 'fail';
+        photoResultLabel.textContent = '바코드 인식 실패';
+        photoResultValue.textContent = '사진에서 바코드를 찾지 못했습니다.\n재촬영하거나 사진을 보고 직접입력해 주세요.';
       });
   });
 
@@ -1274,7 +1558,12 @@
   sendAllBtn.addEventListener('click', handleBulkSend);
 
   document.getElementById('closeBtn').addEventListener('click', closeOverlay);
-  document.addEventListener('visibilitychange', function () { if (document.hidden) closeOverlay(); });
+    var capturingPhoto = false;
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && !capturingPhoto && !photoReview.classList.contains('open')) {
+      closeOverlay();
+    }
+  });
 
   fetchList();
 </script>
