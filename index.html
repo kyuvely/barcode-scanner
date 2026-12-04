@@ -12,13 +12,15 @@
     --code-bg: #eef2ff; --code-ink: #1e3a8a;
     --warn-bg: #fff1f2; --warn-border: #f43f5e; --warn-ink: #be123c;
     --rescan-bg: #e11d48; --rescan-ink: #ffffff;
+    --dbdup-bg: #fffbeb; --dbdup-border: #f59e0b; --dbdup-ink: #b45309;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #12161b; --surface: #1b2128; --ink: #eef1f4; --muted: #98a2ad;
       --line: #2c353f; --accent: #6f93ff; --accent-ink: #0c1220; --ok: #5ccf92;
       --code-bg: #23304d; --code-ink: #b8ceff;
       --warn-bg: #3b1219; --warn-border: #fb7185; --warn-ink: #fda4af;
-      --rescan-bg: #fb7185; --rescan-ink: #1f070c; }
+      --rescan-bg: #fb7185; --rescan-ink: #1f070c;
+      --dbdup-bg: #3b2a0c; --dbdup-border: #fbbf24; --dbdup-ink: #fde68a; }
   }
   * { box-sizing: border-box; }
   html, body {
@@ -32,7 +34,7 @@
   main { max-width: 520px; margin: 0 auto; padding: 24px 16px 44px; display: flex; flex-direction: column; gap: 14px; }
   header.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
-  .status { min-height: 20px; font-size: 14px; color: var(--muted); line-height: 1.45; }
+  .status { min-height: 20px; font-size: 14px; color: var(--muted); line-height: 1.45; white-space: pre-line; }
   .status.ok { color: var(--ok); font-weight: 600; }
   .status.warn {
     color: var(--warn-ink); background: var(--warn-bg); border: 1.5px solid var(--warn-border);
@@ -53,7 +55,7 @@
     background: var(--warn-bg);
   }
   .plist li.sent-done {
-    opacity: 0.72;
+    opacity: 0.78;
   }
   .item-info { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .p-name { font-size: 16px; font-weight: 600; word-break: break-word; }
@@ -86,6 +88,11 @@
     padding: 3px 8px; border-radius: 6px;
     background: rgba(29, 122, 70, 0.12);
     line-height: 1.3;
+  }
+  .sent-badge.db-dup {
+    color: var(--dbdup-ink);
+    background: var(--dbdup-bg);
+    border: 1px solid var(--dbdup-border);
   }
   .item-actions { flex: none; display: flex; align-items: center; gap: 6px; }
   .btn-scan {
@@ -260,7 +267,7 @@
   var confirmAddBtn = document.getElementById('confirmAddBtn');
   var cancelAddBtn = document.getElementById('cancelAddBtn');
 
-  // [{ name: '상품명', sheetRow: 2, barcode: '', format: '', dupWith: '', isManual: false, sent: false }, ...]
+  // [{ name, sheetRow, barcode, format, dupWith, errorMsg, isManual, sent, sentText }, ...]
   var items = [];
   var loading = false;
   var loadFailed = false;
@@ -302,7 +309,6 @@
     }
   });
 
-  // 카메라 열릴 때 히스토리 상태 추가 -> 뒤로가기 시 카메라만 닫고 앱은 유지
   function pushCameraHistoryState() {
     try {
       history.pushState({ cameraOpen: true }, '', location.href);
@@ -312,10 +318,9 @@
   (function initBackGuard() {
     try {
       history.replaceState({ appRoot: true }, '', location.href);
-      window.addEventListener('popstate', function (e) {
+      window.addEventListener('popstate', function () {
         if (allowLeave) return;
 
-        // 스캔 카메라가 열려 있으면 페이지 이탈 없이 카메라만 닫음
         if (scanning || overlay.classList.contains('open')) {
           closeOverlay();
           setStatus('카메라 스캔을 닫았습니다.', 'ok');
@@ -458,6 +463,8 @@
     items[targetIdx].barcode = text;
     items[targetIdx].format = fmt || '';
     items[targetIdx].sent = false;
+    items[targetIdx].sentText = '';
+    items[targetIdx].errorMsg = '';
     recomputeDuplicates();
     if (existingLabel) {
       items[targetIdx].dupWith = existingLabel;
@@ -703,30 +710,112 @@
       });
   }
 
-  // ===== Google Apps Script 시트 전송 연동 (행 단위 row 지정 + A·B열 저장) =====
+  // ===== Google Apps Script 시트 전송 연동 (JSONP로 서버 중복검사 결과 수신) =====
+  // 1) "바코드요청" 시트 B열에 중복이 있으면 -> 전송 차단 & 웹 메인목록에 오류 표시
+  // 2) "상품DB" 시트 B열에 중복이 있으면 -> B열에 "이미 등록된 바코드(바코드번호)" 형태로 전송 저장
   function sendRecordsToSheet(records) {
-    var abRows = records.map(function (r) {
-      var obj = {
-        a: String(r.name || '').trim(),
-        b: String(r.barcode || '').trim()
-      };
-      if (r.sheetRow) {
-        obj.row = r.sheetRow;
+    return new Promise(function (resolve, reject) {
+      var cbName = '__gasSaveCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+      var scriptTag = document.createElement('script');
+      var finished = false;
+
+      function cleanup(fn, val) {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        try { delete window[cbName]; } catch (e) {}
+        if (scriptTag && scriptTag.parentNode) {
+          scriptTag.parentNode.removeChild(scriptTag);
+        }
+        fn(val);
       }
-      return obj;
-    }).filter(function (row) {
-      return !!row.a && !!row.b;
+
+      var timer = setTimeout(function () {
+        cleanup(reject, new Error('서버 응답 시간이 초과되었습니다. Apps Script 배포 상태를 확인해 주세요.'));
+      }, 15000);
+
+      window[cbName] = function (res) {
+        cleanup(resolve, res);
+      };
+
+      scriptTag.onerror = function () {
+        cleanup(reject, new Error('Apps Script 서버 연결에 실패했습니다.'));
+      };
+
+      var abRows = records.map(function (r) {
+        var obj = {
+          clientId: r.clientId,
+          a: String(r.name || '').trim(),
+          b: String(r.barcode || '').trim()
+        };
+        if (r.sheetRow) {
+          obj.row = r.sheetRow;
+        }
+        return obj;
+      });
+
+      var payload = JSON.stringify(abRows);
+      var sep = GAS_EXEC_URL.indexOf('?') === -1 ? '?' : '&';
+      scriptTag.src = GAS_EXEC_URL + sep +
+        'action=save&cols=AB&callback=' + encodeURIComponent(cbName) +
+        '&records=' + encodeURIComponent(payload) +
+        '&t=' + Date.now();
+
+      document.head.appendChild(scriptTag);
+    });
+  }
+
+  function applyServerSaveResponse(res, targetItems) {
+    if (!res || !res.ok) {
+      var errMsg = (res && res.message) ? res.message : '시트 저장 중 오류가 발생했습니다.';
+      setStatus(errMsg, 'warn');
+      return;
+    }
+
+    var results = Array.isArray(res.results) ? res.results : [];
+    var itemById = {};
+    targetItems.forEach(function (it, idx) {
+      itemById[String(idx)] = it;
     });
 
-    var payload = JSON.stringify(abRows);
-    var sep = GAS_EXEC_URL.indexOf('?') === -1 ? '?' : '&';
-    var reqUrl = GAS_EXEC_URL + sep + 'action=save&cols=AB&records=' + encodeURIComponent(payload) + '&t=' + Date.now();
+    var savedNormal = [];
+    var savedDbDup = [];
+    var blockedReqDup = [];
 
-    return fetch(reqUrl, {
-      method: 'GET',
-      mode: 'no-cors',
-      cache: 'no-store'
+    results.forEach(function (r) {
+      var it = itemById[String(r.clientId)];
+      if (!it) return;
+
+      if (r.status === 'blocked_request_dup') {
+        it.sent = false;
+        it.sentText = '';
+        it.errorMsg = r.message || ('바코드요청 시트에 이미 등록된 바코드입니다 (' + it.barcode + ')');
+        blockedReqDup.push(it.name + ': ' + it.errorMsg);
+      } else if (r.status === 'saved_db_dup') {
+        it.sent = true;
+        it.errorMsg = '';
+        it.sentText = r.savedValue || ('이미 등록된 바코드(' + it.barcode + ')');
+        savedDbDup.push(it.name + ' → ' + it.sentText);
+      } else if (r.status === 'saved') {
+        it.sent = true;
+        it.errorMsg = '';
+        it.sentText = '시트 전송완료';
+        savedNormal.push(it.name);
+      }
     });
+
+    var messages = [];
+    if (blockedReqDup.length) {
+      messages.push('[전송 차단 - 바코드요청 중복]\n' + blockedReqDup.join('\n'));
+    }
+    if (savedDbDup.length) {
+      messages.push('[상품DB 중복으로 표기 전송됨]\n' + savedDbDup.join('\n'));
+    }
+    if (savedNormal.length) {
+      messages.push('시트 저장 완료 (' + savedNormal.length + '건): ' + savedNormal.join(', '));
+    }
+
+    setStatus(messages.join('\n\n'), blockedReqDup.length ? 'warn' : 'ok');
   }
 
   function handleSingleSend(idx) {
@@ -739,7 +828,9 @@
       return;
     }
 
-    var record = [{
+    var targetItems = [item];
+    var records = [{
+      clientId: '0',
       name: item.name,
       barcode: item.barcode,
       sheetRow: item.sheetRow || 0
@@ -747,15 +838,14 @@
 
     sending = true;
     renderList();
-    setStatus('구글 시트 전송 중 (A·B열): ' + item.name + ' …', '');
+    setStatus('바코드요청 · 상품DB 중복 검사 및 전송 중: ' + item.name + ' …', '');
 
-    sendRecordsToSheet(record)
-      .then(function () {
-        item.sent = true;
-        setStatus('시트 저장 완료 (A·B열): ' + item.name + ' / ' + formatBarcode(item.barcode, item.format), 'ok');
+    sendRecordsToSheet(records)
+      .then(function (res) {
+        applyServerSaveResponse(res, targetItems);
       })
       .catch(function (err) {
-        setStatus('전송 실패: ' + err, 'warn');
+        setStatus('전송 실패: ' + (err && err.message ? err.message : err), 'warn');
       })
       .then(function () {
         sending = false;
@@ -766,19 +856,19 @@
   function handleBulkSend() {
     if (sending) return;
     var targets = [];
-    var skippedDupCount = 0;
+    var skippedLocalDupCount = 0;
 
     for (var i = 0; i < items.length; i++) {
       if (!items[i].barcode || items[i].sent) continue;
       if (items[i].dupWith) {
-        skippedDupCount++;
+        skippedLocalDupCount++;
         continue;
       }
       targets.push(items[i]);
     }
 
     if (!targets.length) {
-      if (skippedDupCount > 0) {
+      if (skippedLocalDupCount > 0) {
         setStatus('중복 스캔된 항목만 있어 전송되지 않았습니다. 다시스캔 후 전송해 주세요.', 'warn');
       } else {
         setStatus('새로 전송할 미전송 바코드가 없습니다.', '');
@@ -786,8 +876,9 @@
       return;
     }
 
-    var records = targets.map(function (it) {
+    var records = targets.map(function (it, idx) {
       return {
+        clientId: String(idx),
         name: it.name,
         barcode: it.barcode,
         sheetRow: it.sheetRow || 0
@@ -796,19 +887,17 @@
 
     sending = true;
     renderList();
-    setStatus('구글 시트 전체전송 중 (A·B열 ' + records.length + '건)…', '');
+    setStatus('바코드요청 · 상품DB 중복 검사 및 전체전송 중 (' + records.length + '건)…', '');
 
     sendRecordsToSheet(records)
-      .then(function () {
-        targets.forEach(function (it) { it.sent = true; });
-        var msg = '시트 전체전송 완료 (A·B열 ' + records.length + '건)';
-        if (skippedDupCount > 0) {
-          msg += ' · 중복 ' + skippedDupCount + '건 전송 제외됨';
+      .then(function (res) {
+        applyServerSaveResponse(res, targets);
+        if (skippedLocalDupCount > 0) {
+          setStatus(statusEl.textContent + '\n(화면 내 중복 ' + skippedLocalDupCount + '건 제외됨)', statusEl.className.indexOf('warn') !== -1 ? 'warn' : 'ok');
         }
-        setStatus(msg, 'ok');
       })
       .catch(function (err) {
-        setStatus('전체전송 실패: ' + err, 'warn');
+        setStatus('전체전송 실패: ' + (err && err.message ? err.message : err), 'warn');
       })
       .then(function () {
         sending = false;
@@ -816,7 +905,7 @@
       });
   }
 
-  // ===== 상품 목록 (동일 상품명 중복 허용, 시트 행 번호 보존, B열 바코드 있으면 제외) =====
+  // ===== 상품 목록 ("바코드요청" 시트 A열 상품명, 동일 상품명 허용, B열 바코드 있으면 제외) =====
   var SHEET_ID = '1Z6NEcJCwV3ZxJ_3qNqL0ny-TeJR0R2KDfCBAkWSR9uM';
   var SHEET_GID = '1740896834';
 
@@ -842,7 +931,6 @@
 
           if (!vName) return;
           if (rowNum === 1 && vName === '상품명') return;
-          // B열에 이미 바코드가 있으면 목록에서 제외
           if (vBarcode) return;
 
           out.push({
@@ -873,7 +961,7 @@
     var totalScannedCount = items.filter(function (it) { return !!it.barcode && !it.dupWith; }).length;
     sendAllBtn.disabled = sending || unsentCount === 0;
     if (sending) {
-      sendAllBtn.textContent = '구글 시트 전송 중…';
+      sendAllBtn.textContent = '중복 검사 및 전송 중…';
     } else if (totalScannedCount > 0 && unsentCount === 0) {
       sendAllBtn.textContent = '전체전송 완료 (' + totalScannedCount + '건)';
     } else {
@@ -905,7 +993,8 @@
 
     items.forEach(function (item, idx) {
       var li = document.createElement('li');
-      if (item.dupWith) {
+      var hasProblem = !!item.dupWith || !!item.errorMsg;
+      if (hasProblem) {
         li.className = 'dup-highlight';
       } else if (item.sent) {
         li.className = 'sent-done';
@@ -919,7 +1008,6 @@
       nameSpan.textContent = item.name;
       info.appendChild(nameSpan);
 
-      // 같은 상품명이 여러 행에 있을 때 어느 행(몇 번째 항목)인지 구분 표시
       if (nameCounts[item.name] > 1) {
         var rowTag = document.createElement('span');
         rowTag.className = 'p-row-tag';
@@ -939,10 +1027,16 @@
         dupBadge.className = 'dup-badge';
         dupBadge.textContent = '이미 스캔된 바코드 : ' + item.dupWith;
         info.appendChild(dupBadge);
+      } else if (item.errorMsg) {
+        var errBadge = document.createElement('span');
+        errBadge.className = 'dup-badge';
+        errBadge.textContent = item.errorMsg;
+        info.appendChild(errBadge);
       } else if (item.sent) {
         var sentBadge = document.createElement('span');
-        sentBadge.className = 'sent-badge';
-        sentBadge.textContent = '시트 전송완료';
+        var isDbDupSent = item.sentText && item.sentText.indexOf('이미 등록된 바코드') === 0;
+        sentBadge.className = 'sent-badge' + (isDbDupSent ? ' db-dup' : '');
+        sentBadge.textContent = item.sentText || '시트 전송완료';
         info.appendChild(sentBadge);
       }
 
@@ -951,8 +1045,8 @@
 
       var scanBtn = document.createElement('button');
       scanBtn.type = 'button';
-      scanBtn.className = 'btn-scan' + (item.dupWith ? ' rescan' : '');
-      scanBtn.textContent = item.dupWith ? '다시스캔' : '스캔';
+      scanBtn.className = 'btn-scan' + (hasProblem ? ' rescan' : '');
+      scanBtn.textContent = hasProblem ? '다시스캔' : '스캔';
       scanBtn.disabled = sending;
       scanBtn.onclick = function () {
         openScannerForIndex(idx);
@@ -992,8 +1086,10 @@
             barcode: '',
             format: '',
             dupWith: '',
+            errorMsg: '',
             isManual: false,
-            sent: false
+            sent: false,
+            sentText: ''
           };
         });
       })
@@ -1023,7 +1119,17 @@
       newProductInput.focus();
       return;
     }
-    items.push({ name: val, sheetRow: 0, barcode: '', format: '', dupWith: '', isManual: true, sent: false });
+    items.push({
+      name: val,
+      sheetRow: 0,
+      barcode: '',
+      format: '',
+      dupWith: '',
+      errorMsg: '',
+      isManual: true,
+      sent: false,
+      sentText: ''
+    });
     newProductInput.value = '';
     addBox.classList.remove('open');
     renderList();
