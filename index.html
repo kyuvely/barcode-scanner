@@ -218,7 +218,6 @@
   </div>
 </div>
 
-<!-- 사진 촬영 폴백용 숨김 input + file 전용 임시 컨테이너 -->
 <input id="photoInput" type="file" accept="image/*" capture="environment" style="display:none">
 <div id="fileReader" style="display:none"></div>
 
@@ -247,8 +246,7 @@
   var loadFailed = false;
   var allowLeave = false;
 
-  // 1D 상품 바코드만 허용 (QR 코드 등 2D 코드 제외)
-  var ALLOWED_1D_FORMATS = [
+  var ALLOWED_1D_FORMATS = (typeof Html5QrcodeSupportedFormats !== 'undefined') ? [
     Html5QrcodeSupportedFormats.EAN_13,
     Html5QrcodeSupportedFormats.EAN_8,
     Html5QrcodeSupportedFormats.UPC_A,
@@ -258,9 +256,8 @@
     Html5QrcodeSupportedFormats.CODE_93,
     Html5QrcodeSupportedFormats.CODABAR,
     Html5QrcodeSupportedFormats.ITF
-  ];
+  ] : null;
 
-  // ===== 새로고침 / 뒤로가기 확인 경고 =====
   function hasUnsavedWork() {
     return scanning || items.some(function (it) { return !!it.barcode || !!it.isManual; });
   }
@@ -309,11 +306,6 @@
     } catch (e) {}
   })();
 
-  // ===== 국제 표준 바코드 띄어쓰기 포맷 =====
-  // - EAN-13 (13자리 숫자): 1 123456 123456
-  // - UPC-A (12자리 숫자): 1 12345 12345 1
-  // - EAN-8 / UPC-E (8자리 숫자): 1234 1234
-  // - 그 외 형식 없는 코드(CODE-128, CODE-39 등): 띄어쓰기 없이 그대로 표시
   function formatBarcode(code, fmt) {
     var raw = String(code || '').trim();
     var upperFmt = String(fmt || '').toUpperCase();
@@ -356,7 +348,6 @@
     });
   }
 
-  // ===== QR코드 여부 판별 =====
   function isQrOr2DFormat(result, text) {
     var fmtName = '';
     try {
@@ -371,7 +362,6 @@
     return false;
   }
 
-  // ===== 인식률 향상 =====
   var USE_CHECKDIGIT = false;
   var NEED_MATCHES = 2;
   var MATCH_WINDOW = 1500;
@@ -389,7 +379,6 @@
   function onDecoded(text, result) {
     if (!scanning) return;
 
-    // QR코드 등 2D 코드가 인식된 경우 성공 처리하지 않고 바코드가 아닌 것으로 안내 후 계속 스캔
     if (isQrOr2DFormat(result, text)) {
       lastDecode = Date.now();
       cand = '';
@@ -473,7 +462,6 @@
     photoBtn.classList.add('show');
   }
 
-  // ===== 사진 촬영으로 바코드 인식 =====
   photoBtn.addEventListener('click', function () {
     photoInput.value = '';
     photoInput.click();
@@ -487,16 +475,17 @@
     setHint('사진에서 바코드를 분석하는 중…', 'read');
     photoBtn.classList.remove('show');
 
+    var opts = {
+      experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+      verbose: false
+    };
+    if (ALLOWED_1D_FORMATS) opts.formatsToSupport = ALLOWED_1D_FORMATS;
+
     var fileScanner;
     try {
-      fileScanner = new Html5Qrcode('fileReader', {
-        formatsToSupport: ALLOWED_1D_FORMATS,
-        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
-        verbose: false
-      });
+      fileScanner = new Html5Qrcode('fileReader', opts);
     } catch (e) {
-      setHint('사진 분석기를 준비하지 못했습니다.
-다시 촬영해 주세요', 'warn');
+      setHint('사진 분석기를 준비하지 못했습니다.\n다시 촬영해 주세요', 'warn');
       return;
     }
 
@@ -505,8 +494,7 @@
         try { fileScanner.clear(); } catch (e) {}
         var decodedText = decodedResult && decodedResult.decodedText ? decodedResult.decodedText : '';
         if (!decodedText || isQrOr2DFormat(decodedResult, decodedText)) {
-          setHint('QR코드이거나 상품 바코드가 아닙니다.
-바코드 부분을 다시 촬영해 주세요', 'warn');
+          setHint('QR코드이거나 상품 바코드가 아닙니다.\n바코드 부분을 다시 촬영해 주세요', 'warn');
           return;
         }
         var fmt = '';
@@ -517,12 +505,10 @@
       })
       .catch(function () {
         try { fileScanner.clear(); } catch (e) {}
-        setHint('사진에서 바코드를 찾지 못했습니다.
-바코드가 선명하게 나오도록 다시 촬영해 주세요', 'warn');
+        setHint('사진에서 바코드를 찾지 못했습니다.\n바코드가 선명하게 나오도록 다시 촬영해 주세요', 'warn');
       });
   });
 
-  // ===== 줄무늬 분석 안내 =====
   var EDGE_MIN = 10;
   var EDGE_RATIO = 2.5;
   var DETECT_MIN_BLOCKS = 14;
@@ -613,8 +599,7 @@
     } else if (dur < HELP_AFTER_MS) {
       setHint('바코드를 읽는 중… 초점을 맞추고 있어요', 'read');
     } else {
-      setHint('인식이 어려운 바코드예요.
-사진으로 찍어서 읽어주세요', 'warn');
+      setHint('인식이 어려운 바코드예요.\n사진으로 찍어서 읽어주세요', 'warn');
     }
   }
 
@@ -647,12 +632,14 @@
       return;
     }
 
+    var opts = {
+      experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+      verbose: false
+    };
+    if (ALLOWED_1D_FORMATS) opts.formatsToSupport = ALLOWED_1D_FORMATS;
+
     try {
-      scanner = new Html5Qrcode('reader', {
-        formatsToSupport: ALLOWED_1D_FORMATS,
-        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
-        verbose: false
-      });
+      scanner = new Html5Qrcode('reader', opts);
     } catch (e) {
       showCamError('스캐너 준비 실패: ' + (e && e.message || e));
       return;
@@ -682,36 +669,114 @@
       });
   }
 
-  // ===== 상품 목록 (Google 시트 A열) =====
+  // ===== 상품 목록 로딩 (gviz + CSV 폴백 + 마지막 정상 캐시 폴백) =====
   var SHEET_ID = '1Z6NEcJCwV3ZxJ_3qNqL0ny-TeJR0R2KDfCBAkWSR9uM';
   var SHEET_GID = '1740896834';
+  var CACHE_KEY = 'barcode_product_list_cache_' + SHEET_ID + '_' + SHEET_GID;
 
-  function loadProducts() {
+  function parseProductNamesFromRows(rawNames) {
+    var seen = {}, out = [];
+    rawNames.forEach(function (v) {
+      var clean = v == null ? '' : String(v).trim();
+      if (!clean || clean === '상품명' || seen[clean]) return;
+      seen[clean] = true;
+      out.push(clean);
+    });
+    return out;
+  }
+
+  function loadProductsViaGviz() {
     return new Promise(function (resolve, reject) {
-      var cb = '__gv' + Date.now();
+      var cb = '__gv' + Date.now() + '_' + Math.floor(Math.random() * 10000);
       var tag = document.createElement('script');
       var done = false;
       function finish(fn, v) {
         if (done) return; done = true;
-        clearTimeout(timer); delete window[cb]; tag.remove(); fn(v);
+        clearTimeout(timer);
+        try { delete window[cb]; } catch (e) {}
+        if (tag && tag.parentNode) tag.parentNode.removeChild(tag);
+        fn(v);
       }
-      var timer = setTimeout(function () { finish(reject, new Error('timeout')); }, 12000);
+      var timer = setTimeout(function () { finish(reject, new Error('gviz timeout')); }, 7000);
       window[cb] = function (res) {
-        if (!res || res.status !== 'ok' || !res.table) { finish(reject, new Error('bad')); return; }
-        var seen = {}, out = [];
-        res.table.rows.forEach(function (r) {
-          var c = r.c && r.c[0];
-          var v = c && c.v != null ? String(c.v).trim() : '';
-          if (!v || v === '상품명' || seen[v]) return;
-          seen[v] = true; out.push(v);
+        if (!res || !res.table || !Array.isArray(res.table.rows)) {
+          finish(reject, new Error('bad gviz'));
+          return;
+        }
+        var raw = res.table.rows.map(function (r) {
+          var c = r && r.c && r.c[0];
+          return c && c.v != null ? String(c.v) : '';
         });
-        finish(resolve, out);
+        finish(resolve, parseProductNamesFromRows(raw));
       };
-      tag.onerror = function () { finish(reject, new Error('load')); };
+      tag.onerror = function () { finish(reject, new Error('gviz load error')); };
       tag.src = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID +
         '/gviz/tq?gid=' + SHEET_GID + '&headers=0&tq=' + encodeURIComponent('select A') +
         '&tqx=' + encodeURIComponent('responseHandler:' + cb);
       document.head.appendChild(tag);
+    });
+  }
+
+  function parseFirstCsvColumn(csvText) {
+    var rows = [];
+    var cur = '', row = [], inQuotes = false;
+    for (var i = 0; i < csvText.length; i++) {
+      var ch = csvText[i];
+      var next = csvText[i + 1];
+      if (inQuotes) {
+        if (ch === '"' && next === '"') { cur += '"'; i++; }
+        else if (ch === '"') { inQuotes = false; }
+        else { cur += ch; }
+      } else {
+        if (ch === '"') { inQuotes = true; }
+        else if (ch === ',') { row.push(cur); cur = ''; }
+        else if (ch === '
+' && next === '
+') { row.push(cur); rows.push(row[0] || ''); row = []; cur = ''; i++; }
+        else if (ch === '
+' || ch === '
+') { row.push(cur); rows.push(row[0] || ''); row = []; cur = ''; }
+        else { cur += ch; }
+      }
+    }
+    if (cur.length > 0 || row.length > 0) {
+      row.push(cur);
+      rows.push(row[0] || '');
+    }
+    return parseProductNamesFromRows(rows);
+  }
+
+  function loadProductsViaCsv() {
+    var url = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID +
+      '/export?format=csv&gid=' + SHEET_GID + '&t=' + Date.now();
+    return fetch(url, { cache: 'no-store' }).then(function (resp) {
+      if (!resp.ok) throw new Error('csv http ' + resp.status);
+      return resp.text();
+    }).then(function (txt) {
+      return parseFirstCsvColumn(txt);
+    });
+  }
+
+  function readCachedProducts() {
+    try {
+      var raw = localStorage.getItem(CACHE_KEY);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function writeCachedProducts(list) {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(list));
+    } catch (e) {}
+  }
+
+  function loadProducts() {
+    return loadProductsViaGviz().catch(function () {
+      return loadProductsViaCsv();
     });
   }
 
@@ -723,7 +788,7 @@
 
   function renderList() {
     plist.innerHTML = '';
-    if (loading) {
+    if (loading && !items.length) {
       plist.innerHTML = '<li class="msg">상품 목록을 불러오는 중…</li>';
       updateSendAllButton();
       return;
@@ -803,16 +868,50 @@
     updateSendAllButton();
   }
 
+  function applyProductNames(list) {
+    var existingByName = {};
+    var manualItems = [];
+    items.forEach(function (it) {
+      if (it.isManual) {
+        manualItems.push(it);
+      } else if (it.barcode || it.dupWith) {
+        existingByName[it.name] = it;
+      }
+    });
+
+    items = list.map(function (name) {
+      if (existingByName[name]) {
+        return {
+          name: name,
+          barcode: existingByName[name].barcode,
+          format: existingByName[name].format,
+          dupWith: existingByName[name].dupWith,
+          isManual: false
+        };
+      }
+      return { name: name, barcode: '', format: '', dupWith: '', isManual: false };
+    }).concat(manualItems);
+    recomputeDuplicates();
+  }
+
   function fetchList() {
+    var cached = readCachedProducts();
+    if (cached && cached.length && !items.length) {
+      applyProductNames(cached);
+    }
     loading = true;
     loadFailed = false;
     renderList();
+
     loadProducts()
       .then(function (list) {
-        items = list.map(function (name) { return { name: name, barcode: '', format: '', dupWith: '', isManual: false }; });
+        writeCachedProducts(list);
+        applyProductNames(list);
       })
       .catch(function () {
-        loadFailed = true;
+        if (!items.length) {
+          loadFailed = true;
+        }
       })
       .then(function () {
         loading = false;
@@ -820,7 +919,6 @@
       });
   }
 
-  // ===== 하단 [+ 직접등록] =====
   openAddBtn.addEventListener('click', function () {
     addBox.classList.add('open');
     newProductInput.value = '';
@@ -853,7 +951,6 @@
     }
   });
 
-  // ===== 하단 [전체전송] =====
   sendAllBtn.addEventListener('click', function () {
     var readyItems = items
       .map(function (it, idx) { return { index: idx, name: it.name, barcode: it.barcode, format: it.format || '', duplicateWith: it.dupWith || '' }; })
