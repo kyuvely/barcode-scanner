@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>바코드 스캔</title>
+<title>바코드 스캔 목록</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <style>
   :root {
     --bg: #f3f2ee; --surface: #ffffff; --ink: #16202a; --muted: #66707a;
     --line: #d9d7cf; --accent: #1f4fd8; --accent-ink: #ffffff; --ok: #1d7a46;
-    --draft-bg: #eef2ff; --draft-ink: #1e3a8a;
+    --code-bg: #eef2ff; --code-ink: #1e3a8a;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #12161b; --surface: #1b2128; --ink: #eef1f4; --muted: #98a2ad;
       --line: #2c353f; --accent: #6f93ff; --accent-ink: #0c1220; --ok: #5ccf92;
-      --draft-bg: #23304d; --draft-ink: #b8ceff; }
+      --code-bg: #23304d; --code-ink: #b8ceff; }
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; }
@@ -23,83 +23,83 @@
     font-family: "Pretendard", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
     padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
   }
-  main { max-width: 480px; margin: 0 auto; padding: 28px 20px 40px; display: flex; flex-direction: column; gap: 18px; }
+  main { max-width: 520px; margin: 0 auto; padding: 24px 16px 44px; display: flex; flex-direction: column; gap: 14px; }
+  header.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
-  .scan-btn {
-    width: 100%; padding: 22px 16px; border: 0; border-radius: 14px;
-    background: var(--accent); color: var(--accent-ink);
-    font: inherit; font-size: 20px; font-weight: 700; cursor: pointer;
-    display: flex; align-items: center; justify-content: center; gap: 12px;
-  }
-  .scan-btn:active { transform: scale(0.99); }
-  .scan-btn:focus-visible, .field input:focus-visible, .ghost:focus-visible, .send:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-  .field { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
-  .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
-  .field input {
-    width: 100%; border: 0; background: transparent; color: var(--ink);
-    font: inherit; font-size: 26px; font-weight: 600; letter-spacing: 0.04em; white-space: pre;
-    font-variant-numeric: tabular-nums; padding: 4px 0;
-  }
-  .field input::placeholder { color: var(--line); }
-  .status { min-height: 20px; font-size: 14px; color: var(--muted); margin-top: -6px; }
-  .status.ok { color: var(--ok); }
+  .status { min-height: 20px; font-size: 14px; color: var(--muted); }
+  .status.ok { color: var(--ok); font-weight: 600; }
 
-  .namebox { display: flex; align-items: flex-end; gap: 8px; }
-  .namebox .grow { flex: 1; min-width: 0; }
-  .field input.name { font-size: 20px; letter-spacing: 0; white-space: normal; }
-  .action-group { display: none; flex: none; gap: 6px; align-items: center; }
-  .action-group.show { display: flex; }
-  .ghost {
-    padding: 13px 12px; border-radius: 10px; border: 1px solid var(--line);
-    background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
-    white-space: nowrap;
+  .plist {
+    list-style: none; margin: 0; padding: 0;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
   }
-  .ghost:active { transform: scale(0.98); }
-  .send {
-    padding: 14px 14px; border: 0; border-radius: 10px;
-    background: var(--accent); color: var(--accent-ink);
-    font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
-    white-space: nowrap;
-  }
-  .send:active { transform: scale(0.98); }
-
-  .modes { display: flex; gap: 0; margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
-  .modes button { flex: 1; padding: 12px 8px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 15px; cursor: pointer; }
-  .modes button[aria-pressed="true"] { background: var(--ink); color: var(--bg); font-weight: 700; }
-  .modes button:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
-
-  #listWrap { margin-top: 12px; }
-  #listWrap[hidden] { display: none; }
-  .plist { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-  .plist li button {
-    width: 100%; text-align: left; padding: 15px 16px; border: 0; border-bottom: 1px solid var(--line);
-    background: transparent; color: var(--ink); font: inherit; font-size: 16px; cursor: pointer;
+  .plist li {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 14px 14px; border-bottom: 1px solid var(--line);
   }
-  .plist li:last-child button { border-bottom: 0; }
-  .plist li button:active { background: var(--bg); }
-  .plist li button.sel { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
-  .plist li button:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
-  .p-name { min-width: 0; word-break: break-word; }
+  .plist li:last-child { border-bottom: 0; }
+  .item-info { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .p-name { font-size: 16px; font-weight: 600; word-break: break-word; }
   .p-code {
-    flex: none; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums;
-    padding: 4px 8px; border-radius: 8px; background: var(--draft-bg); color: var(--draft-ink);
+    font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
+    padding: 4px 8px; border-radius: 8px; background: var(--code-bg); color: var(--code-ink);
   }
-  .plist li button.sel .p-code {
-    background: rgba(255, 255, 255, 0.22); color: var(--accent-ink);
+  .item-actions { flex: none; display: flex; align-items: center; gap: 6px; }
+  .btn-scan {
+    padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600;
+    cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px;
   }
-  .plist .msg { padding: 24px 16px; color: var(--muted); text-align: center; font-size: 15px; }
-  .plist .msg button { margin-top: 12px; width: auto; display: inline-block; padding: 10px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font-size: 15px; }
+  .btn-scan:active { transform: scale(0.98); }
+  .btn-send {
+    padding: 9px 12px; border-radius: 10px; border: 0;
+    background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 14px; font-weight: 700;
+    cursor: pointer; white-space: nowrap;
+  }
+  .btn-send:active { transform: scale(0.98); }
 
-  #overlay { position: fixed; inset: 0; background: #000; z-index: 10; display: none; flex-direction: column; }
+  .plist .msg { padding: 26px 16px; color: var(--muted); text-align: center; font-size: 15px; display: block; }
+  .plist .msg button {
+    margin-top: 12px; padding: 10px 16px; border: 1px solid var(--line);
+    border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer;
+  }
+
+  .add-btn {
+    width: 100%; padding: 15px 16px; border-radius: 14px;
+    border: 1.5px dashed var(--line); background: var(--surface); color: var(--ink);
+    font: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .add-btn:active { transform: scale(0.99); }
+
+  .add-box {
+    display: none; background: var(--surface); border: 1.5px solid var(--accent);
+    border-radius: 14px; padding: 12px; gap: 8px; align-items: center;
+  }
+  .add-box.open { display: flex; }
+  .add-box input {
+    flex: 1; min-width: 0; padding: 11px 12px; border: 1px solid var(--line);
+    border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: 16px;
+  }
+  .add-box .confirm-btn {
+    flex: none; padding: 11px 16px; border: 0; border-radius: 10px;
+    background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  .add-box .cancel-btn {
+    flex: none; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px;
+    background: transparent; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer;
+  }
+
+  #overlay { position: fixed; inset: 0; background: #000; z-index: 9999; display: none; flex-direction: column; }
   #overlay.open { display: flex; }
   #overlay header {
     color: #fff; padding: calc(env(safe-area-inset-top, 0px) + 14px) 18px 14px;
-    display: flex; justify-content: space-between; align-items: center; font-size: 16px;
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 16px;
   }
-  #overlay .close { background: rgba(255,255,255,0.16); color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font: inherit; font-size: 15px; cursor: pointer; }
+  #overlay .target-label { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #overlay .close { background: rgba(255,255,255,0.16); color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font: inherit; font-size: 15px; cursor: pointer; flex: none; }
   #reader { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-  #reader video { width: 100% !important; height: auto !important; }
+  #reader video { width: 100% !important; height: 100% !important; object-fit: cover !important; }
   #overlay .hint { text-align: center; padding: 14px 18px calc(env(safe-area-inset-bottom, 0px) + 22px); }
   #hintMain { color: #cfd5db; font-size: 16px; line-height: 1.5; white-space: pre-line; }
   #hintMain[data-state="close"] { color: #9fd0ff; }
@@ -112,46 +112,31 @@
 </head>
 <body>
 <main>
-  <h1>바코드 스캔</h1>
-
-  <button class="scan-btn" id="scanBtn" type="button">
-    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-      <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8v8M12 8v8M16 8v8"/>
-    </svg>
-    바코드 스캔
-  </button>
-
-  <div class="field">
-    <label for="barcode">인식된 바코드</label>
-    <input id="barcode" type="text" readonly tabindex="-1" placeholder="스캔하면 여기에 입력됩니다">
-  </div>
+  <header class="top">
+    <h1>상품 바코드 목록</h1>
+  </header>
 
   <div class="status" id="status" role="status" aria-live="polite"></div>
 
-  <div>
-    <div class="field namebox">
-      <div class="grow">
-        <label for="pname">상품명</label>
-        <input id="pname" class="name" type="text" autocomplete="off" placeholder="목록에서 선택하거나 눌러서 수정해 주세요">
-      </div>
-      <div class="action-group" id="actionGroup">
-        <button class="ghost" id="draftBtn" type="button">임시저장</button>
-        <button class="send" id="sendBtn" type="button">바로전송</button>
-      </div>
-    </div>
-    <div class="modes" role="group" aria-label="상품명 입력 방식">
-      <button type="button" id="modeList" aria-pressed="true">목록에서 선택</button>
-      <button type="button" id="modeManual" aria-pressed="false">직접입력</button>
-    </div>
-    <div id="listWrap">
-      <ul class="plist" id="plist"></ul>
-    </div>
+  <ul class="plist" id="plist"></ul>
+
+  <button class="add-btn" id="openAddBtn" type="button">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+      <path d="M12 5v14M5 12h14"/>
+    </svg>
+    직접등록
+  </button>
+
+  <div class="add-box" id="addBox">
+    <input id="newProductInput" type="text" placeholder="상품명을 입력하세요" autocomplete="off">
+    <button class="confirm-btn" id="confirmAddBtn" type="button">확인</button>
+    <button class="cancel-btn" id="cancelAddBtn" type="button">취소</button>
   </div>
 </main>
 
 <div id="overlay" role="dialog" aria-modal="true" aria-label="바코드 스캔 카메라">
   <header>
-    <span>화면 어디에든 비춰주세요</span>
+    <span class="target-label" id="scanTargetLabel">바코드 스캔</span>
     <button class="close" id="closeBtn" type="button">닫기</button>
   </header>
   <div id="reader"></div>
@@ -164,14 +149,25 @@
 <script>
   var scanner = null;
   var scanning = false;
+  var activeIndex = -1;
   var overlay = document.getElementById('overlay');
-  var input = document.getElementById('barcode');
+  var scanTargetLabel = document.getElementById('scanTargetLabel');
   var statusEl = document.getElementById('status');
   var hint = document.getElementById('hintMain');
   var hintSub = document.getElementById('hintSub');
-  var rawCode = '';
+  var plist = document.getElementById('plist');
 
-  // 첫 1자 + 공백 + 다음 6자 + 공백 + 나머지
+  var openAddBtn = document.getElementById('openAddBtn');
+  var addBox = document.getElementById('addBox');
+  var newProductInput = document.getElementById('newProductInput');
+  var confirmAddBtn = document.getElementById('confirmAddBtn');
+  var cancelAddBtn = document.getElementById('cancelAddBtn');
+
+  // [{ name: '상품명', barcode: '' }, ...]
+  var items = [];
+  var loading = false;
+  var loadFailed = false;
+
   function formatBarcode(code) {
     var out = code.slice(0, 1);
     if (code.length > 1) out += ' ' + code.slice(1, 7);
@@ -197,10 +193,13 @@
   }
 
   function closeOverlay() {
-    return stopCamera().then(function () { overlay.classList.remove('open'); });
+    return stopCamera().then(function () {
+      overlay.classList.remove('open');
+      activeIndex = -1;
+    });
   }
 
-  // ===== 인식률 향상: 같은 값 연속 확인 (+ 선택적 체크디지트 검증) =====
+  // ===== 인식률 향상 =====
   var USE_CHECKDIGIT = false;
   var NEED_MATCHES = 2;
   var MATCH_WINDOW = 1500;
@@ -217,7 +216,7 @@
 
   function onDecoded(text, result) {
     if (!scanning) return;
-    if (!checkDigitOk(text)) { return; }
+    if (!checkDigitOk(text)) return;
     var now = Date.now();
     lastDecode = now;
     if (text === cand && now - candTime <= MATCH_WINDOW) { candCount++; }
@@ -232,12 +231,15 @@
 
   function acceptCode(text, fmt) {
     if (!scanning) return;
+    var targetIdx = activeIndex;
     closeOverlay().then(function () {
-      rawCode = text;
-      input.value = formatBarcode(text);
-      setStatus('바코드가 인식되었습니다' + (fmt ? ' (' + fmt + ')' : ''), true);
+      if (targetIdx >= 0 && items[targetIdx]) {
+        items[targetIdx].barcode = text;
+        renderList();
+        setStatus('[' + items[targetIdx].name + '] 바코드 입력됨: ' + formatBarcode(text) + (fmt ? ' (' + fmt + ')' : ''), true);
+      }
       if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
-      document.dispatchEvent(new CustomEvent('barcode-scanned', { detail: { code: text, format: fmt } }));
+      document.dispatchEvent(new CustomEvent('barcode-scanned', { detail: { index: targetIdx, code: text, format: fmt } }));
     });
   }
 
@@ -246,7 +248,7 @@
     hint.innerHTML = '<div id="errmsg">' + msg + '</div>';
   }
 
-  // ===== 상황 표시: 화면에 바코드처럼 보이는 영역이 있는지 분석 =====
+  // ===== 줄무늬 분석 안내 =====
   var EDGE_MIN = 10;
   var EDGE_RATIO = 2.5;
   var DETECT_MIN_BLOCKS = 14;
@@ -337,7 +339,8 @@
     } else if (dur < HELP_AFTER_MS) {
       setHint('바코드를 읽는 중… 초점을 맞추고 있어요', 'read');
     } else {
-      setHint('인식이 어려운 바코드예요.\n사진으로 찍어서 읽어주세요', 'warn');
+      setHint('인식이 어려운 바코드예요.
+사진으로 찍어서 읽어주세요', 'warn');
     }
   }
 
@@ -351,7 +354,11 @@
 
   var HAS_NATIVE = ('BarcodeDetector' in window);
 
-  function openScanner() {
+  function openScannerForIndex(idx) {
+    activeIndex = idx;
+    var itemName = items[idx] ? items[idx].name : '바코드 스캔';
+    scanTargetLabel.textContent = itemName;
+
     setStatus('');
     setHint('카메라 여는 중…', '');
     hintSub.textContent = '';
@@ -400,22 +407,9 @@
       });
   }
 
-  // ===== 상품 목록 (Google 시트 A열) + 임시저장 바코드 매핑 =====
+  // ===== 상품 목록 (Google 시트 A열) =====
   var SHEET_ID = '1Z6NEcJCwV3ZxJ_3qNqL0ny-TeJR0R2KDfCBAkWSR9uM';
   var SHEET_GID = '1740896834';
-
-  var products = null;
-  var loading = false;
-  var mode = 'list';        // 'list' | 'manual'
-  var selectedBaseName = '';
-  var tempBarcodes = {};    // { [productName]: barcode }
-
-  var nameInput = document.getElementById('pname');
-  var actionGroup = document.getElementById('actionGroup');
-  var draftBtn = document.getElementById('draftBtn');
-  var sendBtn = document.getElementById('sendBtn');
-  var listWrap = document.getElementById('listWrap');
-  var plist = document.getElementById('plist');
 
   function loadProducts() {
     return new Promise(function (resolve, reject) {
@@ -446,139 +440,124 @@
     });
   }
 
-  function updateActions() {
-    actionGroup.classList.toggle('show', !!nameInput.value.trim());
-  }
-
-  function getMergedItems() {
-    var base = Array.isArray(products) ? products.slice() : [];
-    Object.keys(tempBarcodes).forEach(function (k) {
-      if (base.indexOf(k) === -1) base.unshift(k);
-    });
-    return base;
-  }
-
   function renderList() {
     plist.innerHTML = '';
-    if (loading) { plist.innerHTML = '<li class="msg">상품 목록을 불러오는 중…</li>'; return; }
-    var items = getMergedItems();
-    if (!products && !items.length) {
+    if (loading) {
+      plist.innerHTML = '<li class="msg">상품 목록을 불러오는 중…</li>';
+      return;
+    }
+    if (loadFailed && !items.length) {
       plist.innerHTML = '<li class="msg">목록을 불러오지 못했습니다. 시트가 "링크가 있는 모든 사용자"에게 공유되어 있는지 확인해 주세요.<br><button type="button" id="retry">다시 시도</button></li>';
       document.getElementById('retry').onclick = fetchList;
       return;
     }
-    if (!items.length) { plist.innerHTML = '<li class="msg">시트 A열에 상품명이 없습니다</li>'; return; }
+    if (!items.length) {
+      plist.innerHTML = '<li class="msg">등록된 상품이 없습니다. 아래 [+ 직접등록]으로 추가해 주세요.</li>';
+      return;
+    }
 
-    var cur = nameInput.value.trim();
     var frag = document.createDocumentFragment();
-    items.forEach(function (n) {
+    items.forEach(function (item, idx) {
       var li = document.createElement('li');
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.setAttribute('data-name', n);
-      if (mode === 'list' && n === cur) b.classList.add('sel');
 
-      var spanName = document.createElement('span');
-      spanName.className = 'p-name';
-      spanName.textContent = n;
-      b.appendChild(spanName);
+      var info = document.createElement('div');
+      info.className = 'item-info';
 
-      if (tempBarcodes[n]) {
-        var spanCode = document.createElement('span');
-        spanCode.className = 'p-code';
-        spanCode.textContent = tempBarcodes[n];
-        b.appendChild(spanCode);
+      var nameSpan = document.createElement('span');
+      nameSpan.className = 'p-name';
+      nameSpan.textContent = item.name;
+      info.appendChild(nameSpan);
+
+      if (item.barcode) {
+        var codeSpan = document.createElement('span');
+        codeSpan.className = 'p-code';
+        codeSpan.textContent = item.barcode;
+        info.appendChild(codeSpan);
       }
 
-      b.onclick = function () {
-        selectedBaseName = n;
-        nameInput.value = n;
-        updateActions();
-        renderList();
+      var actions = document.createElement('div');
+      actions.className = 'item-actions';
+
+      var scanBtn = document.createElement('button');
+      scanBtn.type = 'button';
+      scanBtn.className = 'btn-scan';
+      scanBtn.textContent = '스캔';
+      scanBtn.onclick = function () {
+        openScannerForIndex(idx);
       };
-      li.appendChild(b);
+      actions.appendChild(scanBtn);
+
+      if (item.barcode) {
+        var sendBtn = document.createElement('button');
+        sendBtn.type = 'button';
+        sendBtn.className = 'btn-send';
+        sendBtn.textContent = '바로전송';
+        sendBtn.onclick = function () {
+          document.dispatchEvent(new CustomEvent('product-submit', {
+            detail: { index: idx, barcode: item.barcode, name: item.name }
+          }));
+          setStatus('바로전송: ' + item.name + ' / ' + formatBarcode(item.barcode) + ' (시트 저장 연결 대기)', true);
+        };
+        actions.appendChild(sendBtn);
+      }
+
+      li.appendChild(info);
+      li.appendChild(actions);
       frag.appendChild(li);
     });
     plist.appendChild(frag);
   }
 
   function fetchList() {
-    loading = true; renderList();
-    loadProducts().then(function (list) { products = list; })
-      .catch(function () { products = null; })
-      .then(function () { loading = false; renderList(); });
+    loading = true;
+    loadFailed = false;
+    renderList();
+    loadProducts()
+      .then(function (list) {
+        items = list.map(function (name) { return { name: name, barcode: '' }; });
+      })
+      .catch(function () {
+        loadFailed = true;
+      })
+      .then(function () {
+        loading = false;
+        renderList();
+      });
   }
 
-  function setMode(m) {
-    mode = m;
-    var isList = m === 'list';
-    document.getElementById('modeList').setAttribute('aria-pressed', isList);
-    document.getElementById('modeManual').setAttribute('aria-pressed', !isList);
-    nameInput.readOnly = false;
-    nameInput.placeholder = isList ? '목록에서 선택하거나 눌러서 수정해 주세요' : '상품명을 입력해 주세요';
-    listWrap.hidden = !isList;
+  // ===== 하단 [+ 직접등록] =====
+  openAddBtn.addEventListener('click', function () {
+    addBox.classList.add('open');
+    newProductInput.value = '';
+    newProductInput.focus();
+  });
+
+  cancelAddBtn.addEventListener('click', function () {
+    addBox.classList.remove('open');
+    newProductInput.value = '';
+  });
+
+  function addNewProduct() {
+    var val = newProductInput.value.trim();
+    if (!val) {
+      newProductInput.focus();
+      return;
+    }
+    items.push({ name: val, barcode: '' });
+    newProductInput.value = '';
+    addBox.classList.remove('open');
     renderList();
-    if (!isList) nameInput.focus();
+    setStatus('목록에 추가됨: ' + val, true);
   }
 
-  // 상품명 칸을 누르면 언제든 직접 수정 가능하도록 전환
-  nameInput.addEventListener('click', function () {
-    nameInput.readOnly = false;
-  });
-  nameInput.addEventListener('focus', function () {
-    nameInput.readOnly = false;
-  });
-
-  document.getElementById('modeList').addEventListener('click', function () { setMode('list'); });
-  document.getElementById('modeManual').addEventListener('click', function () { setMode('manual'); });
-  nameInput.addEventListener('input', function () {
-    updateActions();
-    renderList();
-  });
-
-  // 임시저장 버튼: 현재 바코드를 목록의 상품명 옆에 표시
-  draftBtn.addEventListener('click', function () {
-    var name = nameInput.value.trim();
-    if (!name) return;
-    var codeToSave = rawCode || input.value.replace(/\s+/g, '').trim();
-    if (!codeToSave) {
-      setStatus('먼저 바코드를 스캔해 주세요');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
+  confirmAddBtn.addEventListener('click', addNewProduct);
+  newProductInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addNewProduct();
     }
-
-    // 기존에 선택된 목록 항목을 수정한 경우 이전 항목의 임시 바코드는 정리하고 새 이름으로 저장
-    if (selectedBaseName && selectedBaseName !== name && tempBarcodes[selectedBaseName]) {
-      delete tempBarcodes[selectedBaseName];
-    }
-    tempBarcodes[name] = codeToSave;
-    selectedBaseName = name;
-
-    if (mode !== 'list') {
-      setMode('list');
-    } else {
-      listWrap.hidden = false;
-      renderList();
-    }
-    setStatus('임시저장됨: ' + name + ' 옆에 바코드(' + codeToSave + ') 표시', true);
   });
 
-  // 바로전송 버튼
-  sendBtn.addEventListener('click', function () {
-    var name = nameInput.value.trim();
-    if (!name) return;
-    var codeToSend = rawCode || input.value.replace(/\s+/g, '').trim();
-    if (!codeToSend) {
-      setStatus('바코드를 먼저 스캔해 주세요');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-    document.dispatchEvent(new CustomEvent('product-submit', { detail: { barcode: codeToSend, name: name } }));
-    setStatus('바로전송 내용: ' + formatBarcode(codeToSend) + ' / ' + name + ' (시트 저장은 아직 연결 전)', true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  });
-
-  document.getElementById('scanBtn').addEventListener('click', openScanner);
   document.getElementById('closeBtn').addEventListener('click', closeOverlay);
   document.addEventListener('visibilitychange', function () { if (document.hidden) closeOverlay(); });
 
