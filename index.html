@@ -10,11 +10,13 @@
     --bg: #f3f2ee; --surface: #ffffff; --ink: #16202a; --muted: #66707a;
     --line: #d9d7cf; --accent: #1f4fd8; --accent-ink: #ffffff; --ok: #1d7a46;
     --code-bg: #eef2ff; --code-ink: #1e3a8a;
+    --warn-bg: #fff1f2; --warn-border: #f43f5e; --warn-ink: #be123c;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #12161b; --surface: #1b2128; --ink: #eef1f4; --muted: #98a2ad;
       --line: #2c353f; --accent: #6f93ff; --accent-ink: #0c1220; --ok: #5ccf92;
-      --code-bg: #23304d; --code-ink: #b8ceff; }
+      --code-bg: #23304d; --code-ink: #b8ceff;
+      --warn-bg: #3b1219; --warn-border: #fb7185; --warn-ink: #fda4af; }
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; }
@@ -26,8 +28,12 @@
   main { max-width: 520px; margin: 0 auto; padding: 24px 16px 44px; display: flex; flex-direction: column; gap: 14px; }
   header.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
-  .status { min-height: 20px; font-size: 14px; color: var(--muted); }
+  .status { min-height: 20px; font-size: 14px; color: var(--muted); line-height: 1.45; }
   .status.ok { color: var(--ok); font-weight: 600; }
+  .status.warn {
+    color: var(--warn-ink); background: var(--warn-bg); border: 1.5px solid var(--warn-border);
+    padding: 11px 14px; border-radius: 12px; font-weight: 700;
+  }
 
   .plist {
     list-style: none; margin: 0; padding: 0;
@@ -36,13 +42,24 @@
   .plist li {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
     padding: 14px 14px; border-bottom: 1px solid var(--line);
+    transition: background-color 0.2s ease;
   }
   .plist li:last-child { border-bottom: 0; }
+  .plist li.dup-highlight {
+    background: var(--warn-bg);
+  }
   .item-info { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .p-name { font-size: 16px; font-weight: 600; word-break: break-word; }
   .p-code {
     font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
     padding: 4px 8px; border-radius: 8px; background: var(--code-bg); color: var(--code-ink);
+  }
+  .plist li.dup-highlight .p-code {
+    background: var(--warn-border); color: #ffffff;
+  }
+  .dup-badge {
+    font-size: 12px; font-weight: 700; color: var(--warn-ink);
+    padding: 3px 7px; border-radius: 6px; border: 1px solid var(--warn-border);
   }
   .item-actions { flex: none; display: flex; align-items: center; gap: 6px; }
   .btn-scan {
@@ -90,6 +107,17 @@
     background: transparent; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer;
   }
 
+  .send-all-btn {
+    width: 100%; padding: 17px 16px; border-radius: 14px; border: 0;
+    background: var(--accent); color: var(--accent-ink);
+    font: inherit; font-size: 17px; font-weight: 700; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .send-all-btn:disabled {
+    opacity: 0.45; cursor: not-allowed;
+  }
+  .send-all-btn:not(:disabled):active { transform: scale(0.99); }
+
   #overlay { position: fixed; inset: 0; background: #000; z-index: 9999; display: none; flex-direction: column; }
   #overlay.open { display: flex; }
   #overlay header {
@@ -132,6 +160,10 @@
     <button class="confirm-btn" id="confirmAddBtn" type="button">확인</button>
     <button class="cancel-btn" id="cancelAddBtn" type="button">취소</button>
   </div>
+
+  <button class="send-all-btn" id="sendAllBtn" type="button" disabled>
+    전체전송 (0건)
+  </button>
 </main>
 
 <div id="overlay" role="dialog" aria-modal="true" aria-label="바코드 스캔 카메라">
@@ -150,12 +182,14 @@
   var scanner = null;
   var scanning = false;
   var activeIndex = -1;
+  var duplicateIndex = -1;
   var overlay = document.getElementById('overlay');
   var scanTargetLabel = document.getElementById('scanTargetLabel');
   var statusEl = document.getElementById('status');
   var hint = document.getElementById('hintMain');
   var hintSub = document.getElementById('hintSub');
   var plist = document.getElementById('plist');
+  var sendAllBtn = document.getElementById('sendAllBtn');
 
   var openAddBtn = document.getElementById('openAddBtn');
   var addBox = document.getElementById('addBox');
@@ -174,9 +208,9 @@
     return out;
   }
 
-  function setStatus(msg, ok) {
+  function setStatus(msg, type) {
     statusEl.textContent = msg || '';
-    statusEl.className = 'status' + (ok ? ' ok' : '');
+    statusEl.className = 'status' + (type ? ' ' + type : '');
   }
 
   function setHint(text, state) {
@@ -232,10 +266,32 @@
     if (!scanning) return;
     var targetIdx = activeIndex;
     closeOverlay().then(function () {
+      // 목록 내 다른 항목에 이미 같은 바코드가 스캔되어 있는지 확인
+      var dupIdx = -1;
+      for (var i = 0; i < items.length; i++) {
+        if (i !== targetIdx && items[i].barcode && items[i].barcode === text) {
+          dupIdx = i;
+          break;
+        }
+      }
+
+      if (dupIdx >= 0) {
+        duplicateIndex = dupIdx;
+        renderList();
+        setStatus('경고: [' + items[dupIdx].name + '] 상품에 이미 등록된 바코드(' + formatBarcode(text) + ')입니다!', 'warn');
+        if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (e) {} }
+        var dupRow = plist.children[dupIdx];
+        if (dupRow && dupRow.scrollIntoView) {
+          dupRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        return;
+      }
+
+      duplicateIndex = -1;
       if (targetIdx >= 0 && items[targetIdx]) {
         items[targetIdx].barcode = text;
         renderList();
-        setStatus('[' + items[targetIdx].name + '] 바코드 입력됨: ' + formatBarcode(text) + (fmt ? ' (' + fmt + ')' : ''), true);
+        setStatus('[' + items[targetIdx].name + '] 바코드 입력됨: ' + formatBarcode(text) + (fmt ? ' (' + fmt + ')' : ''), 'ok');
       }
       if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
       document.dispatchEvent(new CustomEvent('barcode-scanned', { detail: { index: targetIdx, code: text, format: fmt } }));
@@ -438,25 +494,37 @@
     });
   }
 
+  function updateSendAllButton() {
+    var readyCount = items.filter(function (it) { return !!it.barcode; }).length;
+    sendAllBtn.disabled = readyCount === 0;
+    sendAllBtn.textContent = '전체전송 (' + readyCount + '건)';
+  }
+
   function renderList() {
     plist.innerHTML = '';
     if (loading) {
       plist.innerHTML = '<li class="msg">상품 목록을 불러오는 중…</li>';
+      updateSendAllButton();
       return;
     }
     if (loadFailed && !items.length) {
       plist.innerHTML = '<li class="msg">목록을 불러오지 못했습니다. 시트가 "링크가 있는 모든 사용자"에게 공유되어 있는지 확인해 주세요.<br><button type="button" id="retry">다시 시도</button></li>';
       document.getElementById('retry').onclick = fetchList;
+      updateSendAllButton();
       return;
     }
     if (!items.length) {
       plist.innerHTML = '<li class="msg">등록된 상품이 없습니다. 아래 [+ 직접등록]으로 추가해 주세요.</li>';
+      updateSendAllButton();
       return;
     }
 
     var frag = document.createDocumentFragment();
     items.forEach(function (item, idx) {
       var li = document.createElement('li');
+      if (idx === duplicateIndex) {
+        li.className = 'dup-highlight';
+      }
 
       var info = document.createElement('div');
       info.className = 'item-info';
@@ -471,6 +539,13 @@
         codeSpan.className = 'p-code';
         codeSpan.textContent = item.barcode;
         info.appendChild(codeSpan);
+      }
+
+      if (idx === duplicateIndex) {
+        var dupBadge = document.createElement('span');
+        dupBadge.className = 'dup-badge';
+        dupBadge.textContent = '이미 등록된 바코드';
+        info.appendChild(dupBadge);
       }
 
       var actions = document.createElement('div');
@@ -494,7 +569,7 @@
           document.dispatchEvent(new CustomEvent('product-submit', {
             detail: { index: idx, barcode: item.barcode, name: item.name }
           }));
-          setStatus('바로전송: ' + item.name + ' / ' + formatBarcode(item.barcode) + ' (시트 저장 연결 대기)', true);
+          setStatus('바로전송: ' + item.name + ' / ' + formatBarcode(item.barcode) + ' (시트 저장 연결 대기)', 'ok');
         };
         actions.appendChild(sendBtn);
       }
@@ -504,6 +579,7 @@
       frag.appendChild(li);
     });
     plist.appendChild(frag);
+    updateSendAllButton();
   }
 
   function fetchList() {
@@ -523,6 +599,7 @@
       });
   }
 
+  // ===== 하단 [+ 직접등록] =====
   openAddBtn.addEventListener('click', function () {
     addBox.classList.add('open');
     newProductInput.value = '';
@@ -544,7 +621,7 @@
     newProductInput.value = '';
     addBox.classList.remove('open');
     renderList();
-    setStatus('목록에 추가됨: ' + val, true);
+    setStatus('목록에 추가됨: ' + val, 'ok');
   }
 
   confirmAddBtn.addEventListener('click', addNewProduct);
@@ -553,6 +630,19 @@
       e.preventDefault();
       addNewProduct();
     }
+  });
+
+  // ===== 하단 [전체전송] =====
+  sendAllBtn.addEventListener('click', function () {
+    var readyItems = items
+      .map(function (it, idx) { return { index: idx, name: it.name, barcode: it.barcode }; })
+      .filter(function (it) { return !!it.barcode; });
+    if (!readyItems.length) return;
+
+    document.dispatchEvent(new CustomEvent('product-submit-all', {
+      detail: { items: readyItems }
+    }));
+    setStatus('전체전송 (' + readyItems.length + '건): ' + readyItems.map(function (it) { return it.name; }).join(', ') + ' (시트 저장 연결 대기)', 'ok');
   });
 
   document.getElementById('closeBtn').addEventListener('click', closeOverlay);
