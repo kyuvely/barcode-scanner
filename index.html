@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>바코드 스캔 목록 v18</title>
+<title>바코드 스캔 목록 v19</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <style>
   :root {
@@ -969,33 +969,45 @@
   var SHEET_ID = '1Z6NEcJCwV3ZxJ_3qNqL0ny-TeJR0R2KDfCBAkWSR9uM';
   var SHEET_GID = '1740896834';
 
+  function hasCellValue(cell) {
+    if (!cell) return false;
+    var parts = [];
+    if (cell.v != null) parts.push(String(cell.v));
+    if (cell.f != null) parts.push(String(cell.f));
+    var joined = parts.join('').replace(/[\s\u200B-\u200D\uFEFF]/g, '');
+    return joined.length > 0;
+  }
+
   function loadProducts() {
     return new Promise(function (resolve, reject) {
-      var cb = '__gv' + Date.now();
+      var cb = '__gv' + Date.now() + '_' + Math.floor(Math.random() * 10000);
       var tag = document.createElement('script');
       var done = false;
       function finish(fn, v) {
         if (done) return; done = true;
-        clearTimeout(timer); delete window[cb]; tag.remove(); fn(v);
+        clearTimeout(timer);
+        try { delete window[cb]; } catch (e) {}
+        if (tag && tag.parentNode) tag.parentNode.removeChild(tag);
+        fn(v);
       }
       var timer = setTimeout(function () { finish(reject, new Error('timeout')); }, 12000);
       window[cb] = function (res) {
-        if (!res || res.status !== 'ok' || !res.table) { finish(reject, new Error('bad')); return; }
+        if (!res || res.status !== 'ok' || !res.table || !Array.isArray(res.table.rows)) {
+          finish(reject, new Error('bad'));
+          return;
+        }
         var out = [];
         res.table.rows.forEach(function (r, idx) {
-          var cName = r.c && r.c[0];
-          var cBarcode = r.c && r.c[1];
+          var cells = (r && Array.isArray(r.c)) ? r.c : [];
+          var cName = cells[0];
+          var cBarcode = cells[1];
           var vName = cName && cName.v != null ? String(cName.v).trim() : '';
-          var vBarcodeRaw = cBarcode && (cBarcode.v != null || cBarcode.f != null)
-            ? String(cBarcode.v != null ? cBarcode.v : cBarcode.f)
-            : '';
-          var vBarcodeNormalized = vBarcodeRaw.replace(/[\s\u200B-\u200D\uFEFF]/g, '');
           var rowNum = idx + 1;
 
           if (!vName) return;
           if (rowNum === 1 && vName === '상품명') return;
-          // B열에 숫자든 '바코드없음'이든 공백 외 값이 하나라도 있으면 목록에서 제외
-          if (vBarcodeNormalized.length > 0) return;
+          // B열에 숫자든 '바코드없음'이든 값이 있으면 목록에서 제외
+          if (hasCellValue(cBarcode)) return;
 
           out.push({
             name: vName,
