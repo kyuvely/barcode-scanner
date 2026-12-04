@@ -3,67 +3,214 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>바코드 관리 v24</title>
+<title>장보는집 고산점 · 바코드 전송 시스템</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <style>
   :root {
-    --bg: #f3f2ee; --surface: #ffffff; --ink: #16202a; --muted: #66707a;
-    --line: #d9d7cf; --accent: #1f4fd8; --accent-ink: #ffffff; --ok: #1d7a46;
-    --code-bg: #eef2ff; --code-ink: #1e3a8a;
-    --nobarcode-bg: #f1f5f9; --nobarcode-ink: #334155;
-    --warn-bg: #fff1f2; --warn-border: #f43f5e; --warn-ink: #be123c;
-    --rescan-bg: #e11d48; --rescan-ink: #ffffff;
-    --dbdup-bg: #fffbeb; --dbdup-border: #f59e0b; --dbdup-ink: #b45309;
+    --bg: #f4f6fa;
+    --bg-glow: radial-gradient(circle at 50% -10%, rgba(37, 99, 235, 0.10), transparent 58%);
+    --surface: #ffffff;
+    --surface-sub: #f8fafc;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --accent-soft: #eff6ff;
+    --accent-ink: #ffffff;
+    --ok: #059669;
+    --ok-bg: #ecfdf5;
+    --ok-border: #34d399;
+    --ok-ink: #065f46;
+    --code-bg: #eef2ff;
+    --code-ink: #1e40af;
+    --nobarcode-bg: #f1f5f9;
+    --nobarcode-ink: #475569;
+    --warn-bg: #fff1f2;
+    --warn-border: #fb7185;
+    --warn-ink: #be123c;
+    --rescan-bg: #e11d48;
+    --rescan-ink: #ffffff;
+    --dbdup-bg: #fffbeb;
+    --dbdup-border: #f59e0b;
+    --dbdup-ink: #b45309;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.04);
+    --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.05);
+    --shadow-accent: 0 8px 20px rgba(37, 99, 235, 0.24);
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #12161b; --surface: #1b2128; --ink: #eef1f4; --muted: #98a2ad;
-      --line: #2c353f; --accent: #6f93ff; --accent-ink: #0c1220; --ok: #5ccf92;
-      --code-bg: #23304d; --code-ink: #b8ceff;
-      --nobarcode-bg: #27303f; --nobarcode-ink: #cbd5e1;
-      --warn-bg: #3b1219; --warn-border: #fb7185; --warn-ink: #fda4af;
-      --rescan-bg: #fb7185; --rescan-ink: #1f070c;
-      --dbdup-bg: #3b2a0c; --dbdup-border: #fbbf24; --dbdup-ink: #fde68a; }
+    :root {
+      --bg: #0b1120;
+      --bg-glow: radial-gradient(circle at 50% -10%, rgba(96, 165, 250, 0.14), transparent 58%);
+      --surface: #131c2e;
+      --surface-sub: #1a253b;
+      --ink: #f1f5f9;
+      --muted: #94a3b8;
+      --line: #24324a;
+      --accent: #3b82f6;
+      --accent-hover: #60a5fa;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --accent-ink: #ffffff;
+      --ok: #34d399;
+      --ok-bg: rgba(16, 185, 129, 0.14);
+      --ok-border: #10b981;
+      --ok-ink: #6ee7b7;
+      --code-bg: #1e293b;
+      --code-ink: #93c5fd;
+      --nobarcode-bg: #1e293b;
+      --nobarcode-ink: #cbd5e1;
+      --warn-bg: rgba(225, 29, 72, 0.16);
+      --warn-border: #fb7185;
+      --warn-ink: #fda4af;
+      --rescan-bg: #f43f5e;
+      --rescan-ink: #ffffff;
+      --dbdup-bg: rgba(245, 158, 11, 0.16);
+      --dbdup-border: #fbbf24;
+      --dbdup-ink: #fde68a;
+      --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);
+      --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.35);
+      --shadow-accent: 0 8px 22px rgba(59, 130, 246, 0.28);
+    }
   }
-  * { box-sizing: border-box; }
-  html, body {
-    margin: 0;
-  }
-  body {
-    background: var(--bg); color: var(--ink);
-    font-family: "Pretendard", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
-    padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
-  }
-  .view { display: none; }
-  .view.active { display: block; }
-  main { max-width: 520px; margin: 0 auto; padding: 24px 16px 44px; display: flex; flex-direction: column; gap: 14px; }
-  header.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .top-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
-  .back-btn {
-    padding: 8px 11px; border-radius: 10px; border: 1px solid var(--line);
-    background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; font-weight: 700;
-    cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; flex: none;
-  }
-  .back-btn:active { transform: scale(0.98); }
 
-  /* 메인 화면 */
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background-color: var(--bg);
+    background-image: var(--bg-glow);
+    background-attachment: fixed;
+    color: var(--ink);
+    font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .view { display: none; }
+  .view.active { display: block; animation: fadeIn 0.16s ease-out; }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  main {
+    max-width: 520px;
+    margin: 0 auto;
+    padding: 20px 16px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* 상단 헤더 */
+  header.top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 4px;
+  }
+  .top-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  h1 {
+    font-size: 21px;
+    font-weight: 800;
+    margin: 0;
+    letter-spacing: -0.025em;
+    line-height: 1.25;
+  }
+  .back-btn {
+    padding: 8px 12px;
+    border-radius: 11px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    box-shadow: var(--shadow-sm);
+    transition: transform 0.12s ease, background-color 0.15s ease;
+  }
+  .back-btn:active { transform: scale(0.96); }
+
+  .refresh-btn {
+    padding: 8px 12px;
+    border-radius: 11px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    box-shadow: var(--shadow-sm);
+    transition: transform 0.12s ease, opacity 0.15s ease;
+  }
+  .refresh-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .refresh-btn:not(:disabled):active { transform: scale(0.96); }
+
+  /* ===== 1. 메인 화면 ===== */
   .home-wrap {
-    min-height: calc(100vh - 48px);
+    min-height: calc(100dvh - 36px);
     justify-content: center;
-    gap: 18px;
+    gap: 28px;
+    padding-top: 24px;
+    padding-bottom: 40px;
   }
   .home-head {
     text-align: center;
-    margin-bottom: 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
   }
-  .home-head h1 {
-    font-size: 26px;
-    margin-bottom: 6px;
+  .brand-badge {
+    width: 60px;
+    height: 60px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: var(--shadow-accent);
+    margin-bottom: 4px;
+  }
+  .home-title {
+    margin: 0;
+    letter-spacing: -0.03em;
+    line-height: 1.32;
+  }
+  .home-title .store-name {
+    display: block;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 3px;
+  }
+  .home-title .sys-name {
+    display: block;
+    font-size: 27px;
+    font-weight: 900;
+    color: var(--ink);
   }
   .home-sub {
     font-size: 14px;
     color: var(--muted);
-    margin: 0;
+    margin: 2px 0 0;
   }
   .home-menu {
     display: flex;
@@ -72,38 +219,340 @@
   }
   .menu-btn {
     width: 100%;
-    padding: 24px 20px;
-    border-radius: 18px;
+    padding: 20px 20px;
+    border-radius: 20px;
     font: inherit;
-    font-size: 20px;
-    font-weight: 800;
     cursor: pointer;
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 12px;
-    letter-spacing: -0.01em;
+    gap: 16px;
+    text-align: left;
+    transition: transform 0.14s ease, box-shadow 0.16s ease, border-color 0.16s ease;
   }
-  .menu-btn:active { transform: scale(0.99); }
+  .menu-btn:active { transform: scale(0.985); }
   .menu-btn.primary {
     border: 0;
-    background: var(--accent);
-    color: var(--accent-ink);
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    color: #ffffff;
+    box-shadow: var(--shadow-accent);
   }
   .menu-btn.secondary {
     border: 1.5px solid var(--line);
     background: var(--surface);
     color: var(--ink);
+    box-shadow: var(--shadow-md);
+  }
+  .menu-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+  .menu-btn.primary .menu-icon {
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+  }
+  .menu-btn.secondary .menu-icon {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .menu-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .menu-title {
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .menu-desc {
+    font-size: 13px;
+    font-weight: 500;
+    opacity: 0.85;
+  }
+  .menu-btn.secondary .menu-desc {
+    color: var(--muted);
+    opacity: 1;
+  }
+  .menu-arrow {
+    flex: none;
+    opacity: 0.65;
   }
 
-  /* 상품 조회 화면 */
-  .lookup-scan-btn {
-    width: 100%;
-    padding: 18px 16px;
-    border-radius: 14px;
+  /* ===== 2. 바코드 요청 목록 (바코드등록) ===== */
+  .status {
+    min-height: 20px;
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.5;
+    white-space: pre-line;
+  }
+  .status.ok {
+    color: var(--ok-ink);
+    background: var(--ok-bg);
+    border: 1px solid var(--ok-border);
+    padding: 10px 14px;
+    border-radius: 12px;
+    font-weight: 600;
+  }
+  .status.warn {
+    color: var(--warn-ink);
+    background: var(--warn-bg);
+    border: 1.5px solid var(--warn-border);
+    padding: 11px 14px;
+    border-radius: 12px;
+    font-weight: 700;
+  }
+
+  .plist {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+  }
+  .plist li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 15px 14px;
+    border-bottom: 1px solid var(--line);
+    transition: background-color 0.2s ease;
+  }
+  .plist li:last-child { border-bottom: 0; }
+  .plist li.dup-highlight { background: var(--warn-bg); }
+  .plist li.sent-done { opacity: 0.72; }
+
+  .item-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+  }
+  .p-name {
+    font-size: 16px;
+    font-weight: 700;
+    word-break: break-word;
+    line-height: 1.35;
+  }
+  .p-row-tag {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--surface-sub);
+    border: 1px solid var(--line);
+  }
+  .p-code {
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    font-variant-numeric: tabular-nums;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: var(--code-bg);
+    color: var(--code-ink);
+    line-height: 1.25;
+  }
+  .p-code.no-barcode-tag {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0;
+    background: var(--nobarcode-bg);
+    color: var(--nobarcode-ink);
+    border: 1px solid var(--line);
+  }
+  .plist li.dup-highlight .p-code {
+    background: var(--warn-border);
+    color: #ffffff;
+  }
+  .dup-badge {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--warn-ink);
+    padding: 3px 8px;
+    border-radius: 7px;
+    border: 1px solid var(--warn-border);
+    background: rgba(244, 63, 94, 0.08);
+    line-height: 1.3;
+  }
+  .sent-badge {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ok-ink);
+    padding: 3px 8px;
+    border-radius: 7px;
+    background: var(--ok-bg);
+    border: 1px solid var(--ok-border);
+    line-height: 1.3;
+  }
+  .sent-badge.db-dup {
+    color: var(--dbdup-ink);
+    background: var(--dbdup-bg);
+    border: 1px solid var(--dbdup-border);
+  }
+  .item-actions {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn-scan {
+    padding: 9px 14px;
+    border-radius: 10px;
     border: 0;
     background: var(--accent);
     color: var(--accent-ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.22);
+    transition: transform 0.12s ease;
+  }
+  .btn-scan.rescan {
+    background: var(--rescan-bg);
+    color: var(--rescan-ink);
+    box-shadow: 0 2px 6px rgba(225, 29, 72, 0.25);
+  }
+  .btn-scan:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+  .btn-scan:not(:disabled):active { transform: scale(0.96); }
+
+  .btn-nobarcode {
+    padding: 9px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--surface-sub);
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 0.12s ease;
+  }
+  .btn-nobarcode.active {
+    background: var(--nobarcode-bg);
+    color: var(--nobarcode-ink);
+    border-color: var(--muted);
+    font-weight: 700;
+  }
+  .btn-nobarcode:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-nobarcode:not(:disabled):active { transform: scale(0.96); }
+
+  .plist .msg {
+    padding: 32px 18px;
+    color: var(--muted);
+    text-align: center;
+    font-size: 15px;
+    display: block;
+    line-height: 1.5;
+  }
+  .plist .msg button {
+    margin-top: 12px;
+    padding: 10px 18px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface-sub);
+    color: var(--ink);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .add-btn {
+    width: 100%;
+    padding: 15px 16px;
+    border-radius: 15px;
+    border: 1.5px dashed var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: transform 0.12s ease, border-color 0.15s ease;
+  }
+  .add-btn:active { transform: scale(0.99); }
+
+  .add-box {
+    display: none;
+    background: var(--surface);
+    border: 1.5px solid var(--accent);
+    border-radius: 15px;
+    padding: 10px;
+    gap: 8px;
+    align-items: center;
+    box-shadow: var(--shadow-sm);
+  }
+  .add-box.open { display: flex; }
+  .add-box input {
+    flex: 1;
+    min-width: 0;
+    padding: 11px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface-sub);
+    color: var(--ink);
+    font: inherit;
+    font-size: 16px;
+  }
+  .add-box .confirm-btn {
+    flex: none;
+    padding: 11px 16px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .add-box .cancel-btn {
+    flex: none;
+    padding: 11px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .send-all-btn {
+    width: 100%;
+    padding: 17px 16px;
+    border-radius: 16px;
+    border: 0;
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    color: #ffffff;
     font: inherit;
     font-size: 17px;
     font-weight: 800;
@@ -112,8 +561,36 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
+    box-shadow: var(--shadow-accent);
+    transition: transform 0.12s ease, opacity 0.15s ease;
   }
-  .lookup-scan-btn:active { transform: scale(0.99); }
+  .send-all-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+  .send-all-btn:not(:disabled):active { transform: scale(0.985); }
+
+  /* ===== 3. 상품 조회 화면 ===== */
+  .lookup-scan-btn {
+    width: 100%;
+    padding: 19px 16px;
+    border-radius: 16px;
+    border: 0;
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    color: #ffffff;
+    font: inherit;
+    font-size: 17px;
+    font-weight: 800;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    box-shadow: var(--shadow-accent);
+    transition: transform 0.12s ease;
+  }
+  .lookup-scan-btn:active { transform: scale(0.985); }
 
   .lookup-input-box {
     display: flex;
@@ -121,8 +598,10 @@
     align-items: center;
     background: var(--surface);
     border: 1.5px solid var(--line);
-    border-radius: 14px;
+    border-radius: 16px;
     padding: 10px;
+    box-shadow: var(--shadow-sm);
+    transition: border-color 0.15s ease;
   }
   .lookup-input-box:focus-within {
     border-color: var(--accent);
@@ -132,8 +611,8 @@
     min-width: 0;
     padding: 11px 12px;
     border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--bg);
+    border-radius: 11px;
+    background: var(--surface-sub);
     color: var(--ink);
     font: inherit;
     font-size: 17px;
@@ -143,12 +622,13 @@
   .lookup-input-box input::placeholder {
     font-weight: 400;
     font-size: 15px;
+    color: var(--muted);
   }
   .lookup-submit-btn {
     flex: none;
-    padding: 12px 18px;
+    padding: 12px 20px;
     border: 0;
-    border-radius: 10px;
+    border-radius: 11px;
     background: var(--accent);
     color: var(--accent-ink);
     font: inherit;
@@ -158,34 +638,55 @@
     white-space: nowrap;
   }
   .lookup-submit-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-  .lookup-submit-btn:not(:disabled):active { transform: scale(0.98); }
+  .lookup-submit-btn:not(:disabled):active { transform: scale(0.96); }
 
   .lookup-result {
     display: none;
     background: var(--surface);
     border: 1.5px solid var(--line);
-    border-radius: 16px;
-    padding: 20px 18px;
+    border-radius: 18px;
+    padding: 22px 18px;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
+    box-shadow: var(--shadow-md);
   }
-  .lookup-result.open { display: flex; }
+  .lookup-result.open { display: flex; animation: fadeIn 0.18s ease-out; }
   .lookup-result.found {
-    border-color: var(--ok);
+    border-color: var(--ok-border);
+    background: var(--ok-bg);
   }
   .lookup-result.not-found {
     border-color: var(--warn-border);
     background: var(--warn-bg);
   }
-  .lookup-res-tag {
-    font-size: 13px;
+  .lookup-res-headline {
+    font-size: 22px;
+    font-weight: 900;
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .lookup-result.found .lookup-res-headline { color: var(--ok-ink); }
+  .lookup-result.not-found .lookup-res-headline { color: var(--warn-ink); }
+  .lookup-res-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    padding: 14px 15px;
+  }
+  .lookup-res-body.hidden { display: none; }
+  .lookup-res-label {
+    font-size: 12px;
     font-weight: 700;
     color: var(--muted);
   }
-  .lookup-result.found .lookup-res-tag { color: var(--ok); }
-  .lookup-result.not-found .lookup-res-tag { color: var(--warn-ink); }
   .lookup-res-name {
-    font-size: 22px;
+    font-size: 20px;
     font-weight: 800;
     color: var(--ink);
     word-break: break-word;
@@ -194,7 +695,7 @@
   .lookup-res-code {
     display: inline-block;
     align-self: flex-start;
-    font-size: 20px;
+    font-size: 19px;
     font-weight: 800;
     letter-spacing: 0.03em;
     font-variant-numeric: tabular-nums;
@@ -206,179 +707,56 @@
   .lookup-res-meta {
     font-size: 13px;
     color: var(--muted);
-  }
-  .refresh-btn {
-    padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line);
-    background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; font-weight: 700;
-    cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px;
-  }
-  .refresh-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-  .refresh-btn:not(:disabled):active { transform: scale(0.98); }
-
-  .status { min-height: 20px; font-size: 14px; color: var(--muted); line-height: 1.45; white-space: pre-line; }
-  .status.ok { color: var(--ok); font-weight: 600; }
-  .status.warn {
-    color: var(--warn-ink); background: var(--warn-bg); border: 1.5px solid var(--warn-border);
-    padding: 11px 14px; border-radius: 12px; font-weight: 700;
+    font-weight: 500;
   }
 
-  .plist {
-    list-style: none; margin: 0; padding: 0;
-    background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
-  }
-  .plist li {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 14px 14px; border-bottom: 1px solid var(--line);
-    transition: background-color 0.2s ease;
-  }
-  .plist li:last-child { border-bottom: 0; }
-  .plist li.dup-highlight {
-    background: var(--warn-bg);
-  }
-  .plist li.sent-done {
-    opacity: 0.78;
-  }
-  .item-info { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .p-name { font-size: 16px; font-weight: 600; word-break: break-word; }
-  .p-row-tag {
-    font-size: 11px; font-weight: 700; color: var(--muted);
-    padding: 2px 6px; border-radius: 6px; background: var(--bg);
-  }
-  .p-code {
-    font-size: 18px;
-    font-weight: 800;
-    letter-spacing: 0.03em;
-    font-variant-numeric: tabular-nums;
-    padding: 5px 10px;
-    border-radius: 8px;
-    background: var(--code-bg);
-    color: var(--code-ink);
-    line-height: 1.25;
-  }
-  .p-code.no-barcode-tag {
-    font-size: 14px;
-    font-weight: 700;
-    letter-spacing: 0;
-    background: var(--nobarcode-bg);
-    color: var(--nobarcode-ink);
-    border: 1px solid var(--line);
-  }
-  .plist li.dup-highlight .p-code {
-    background: var(--warn-border); color: #ffffff;
-  }
-  .dup-badge {
-    font-size: 12px; font-weight: 700; color: var(--warn-ink);
-    padding: 3px 8px; border-radius: 6px; border: 1px solid var(--warn-border);
-    background: rgba(244, 63, 94, 0.08);
-    line-height: 1.3;
-  }
-  .sent-badge {
-    font-size: 12px; font-weight: 700; color: var(--ok);
-    padding: 3px 8px; border-radius: 6px;
-    background: rgba(29, 122, 70, 0.12);
-    line-height: 1.3;
-  }
-  .sent-badge.db-dup {
-    color: var(--dbdup-ink);
-    background: var(--dbdup-bg);
-    border: 1px solid var(--dbdup-border);
-  }
-  .item-actions { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
-  .btn-scan {
-    padding: 9px 13px; border-radius: 10px; border: 0;
-    background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 13px; font-weight: 700;
-    cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
-  }
-  .btn-scan.rescan {
-    background: var(--rescan-bg);
-    color: var(--rescan-ink);
-    font-weight: 700;
-  }
-  .btn-scan:disabled { opacity: 0.45; cursor: not-allowed; }
-  .btn-scan:not(:disabled):active { transform: scale(0.98); }
-
-  .btn-nobarcode {
-    padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line);
-    background: var(--surface); color: var(--muted); font: inherit; font-size: 13px; font-weight: 600;
-    cursor: pointer; white-space: nowrap;
-  }
-  .btn-nobarcode.active {
-    background: var(--nobarcode-bg);
-    color: var(--nobarcode-ink);
-    border-color: var(--muted);
-    font-weight: 700;
-  }
-  .btn-nobarcode:disabled { opacity: 0.45; cursor: not-allowed; }
-  .btn-nobarcode:not(:disabled):active { transform: scale(0.98); }
-
-  .plist .msg { padding: 26px 16px; color: var(--muted); text-align: center; font-size: 15px; display: block; }
-  .plist .msg button {
-    margin-top: 12px; padding: 10px 16px; border: 1px solid var(--line);
-    border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer;
-  }
-
-  .add-btn {
-    width: 100%; padding: 15px 16px; border-radius: 14px;
-    border: 1.5px dashed var(--line); background: var(--surface); color: var(--ink);
-    font: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
-    display: flex; align-items: center; justify-content: center; gap: 8px;
-  }
-  .add-btn:active { transform: scale(0.99); }
-
-  .add-box {
-    display: none; background: var(--surface); border: 1.5px solid var(--accent);
-    border-radius: 14px; padding: 12px; gap: 8px; align-items: center;
-  }
-  .add-box.open { display: flex; }
-  .add-box input {
-    flex: 1; min-width: 0; padding: 11px 12px; border: 1px solid var(--line);
-    border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: 16px;
-  }
-  .add-box .confirm-btn {
-    flex: none; padding: 11px 16px; border: 0; border-radius: 10px;
-    background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
-  }
-  .add-box .cancel-btn {
-    flex: none; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px;
-    background: transparent; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer;
-  }
-
-  .send-all-btn {
-    width: 100%; padding: 17px 16px; border-radius: 14px; border: 0;
-    background: var(--accent); color: var(--accent-ink);
-    font: inherit; font-size: 17px; font-weight: 700; cursor: pointer;
-    display: flex; align-items: center; justify-content: center; gap: 8px;
-  }
-  .send-all-btn:disabled {
-    opacity: 0.45; cursor: not-allowed;
-  }
-  .send-all-btn:not(:disabled):active { transform: scale(0.99); }
-
+  /* ===== 카메라 스캔 오버레이 ===== */
   #overlay { position: fixed; inset: 0; background: #000; z-index: 9999; display: none; flex-direction: column; }
   #overlay.open { display: flex; }
   #overlay header {
-    color: #fff; padding: calc(env(safe-area-inset-top, 0px) + 14px) 18px 14px;
-    display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 16px;
+    color: #fff;
+    padding: calc(env(safe-area-inset-top, 0px) + 14px) 18px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 16px;
+    background: rgba(0, 0, 0, 0.45);
   }
   #overlay .target-label { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #overlay .close { background: rgba(255,255,255,0.16); color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font: inherit; font-size: 15px; cursor: pointer; flex: none; }
+  #overlay .close {
+    background: rgba(255, 255, 255, 0.18);
+    color: #fff;
+    border: 0;
+    border-radius: 10px;
+    padding: 9px 16px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    flex: none;
+  }
   #reader { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
   #reader video { width: 100% !important; height: 100% !important; object-fit: cover !important; }
-  #overlay .hint { text-align: center; padding: 14px 18px calc(env(safe-area-inset-bottom, 0px) + 22px); }
-  #hintMain { color: #cfd5db; font-size: 16px; line-height: 1.5; white-space: pre-line; }
-  #hintMain[data-state="close"] { color: #9fd0ff; }
+  #overlay .hint {
+    text-align: center;
+    padding: 16px 18px calc(env(safe-area-inset-bottom, 0px) + 24px);
+    background: rgba(0, 0, 0, 0.55);
+  }
+  #hintMain { color: #e2e8f0; font-size: 16px; line-height: 1.5; white-space: pre-line; font-weight: 600; }
+  #hintMain[data-state="close"] { color: #93c5fd; }
   #hintMain[data-state="read"] { color: #ffffff; }
-  #hintMain[data-state="ok"] { color: #8fe3b0; }
-  #hintMain[data-state="warn"] { color: #ffd479; font-weight: 700; font-size: 17px; }
-  #hintMain[data-state="multi"] { color: #ffb4a8; font-weight: 700; font-size: 17px; }
+  #hintMain[data-state="ok"] { color: #6ee7b7; }
+  #hintMain[data-state="warn"] { color: #fde047; font-weight: 700; font-size: 17px; }
+  #hintMain[data-state="multi"] { color: #fda4af; font-weight: 700; font-size: 17px; }
   #photoBtn {
     display: none;
     margin: 12px auto 0;
-    padding: 13px 20px;
-    border-radius: 12px;
+    padding: 13px 22px;
+    border-radius: 13px;
     border: 0;
-    background: #ffd479;
-    color: #16202a;
+    background: #facc15;
+    color: #0f172a;
     font: inherit;
     font-size: 16px;
     font-weight: 800;
@@ -387,33 +765,30 @@
     justify-content: center;
     gap: 8px;
   }
-  #photoBtn.show {
-    display: inline-flex;
-  }
-  #photoBtn:active { transform: scale(0.98); }
-  #hintSub { color: #8a939c; font-size: 12px; margin-top: 8px; }
-  #errmsg { color: #ffb4a8; padding: 0 20px; text-align: center; line-height: 1.5; }
+  #photoBtn.show { display: inline-flex; }
+  #photoBtn:active { transform: scale(0.97); }
+  #hintSub { color: #94a3b8; font-size: 12px; margin-top: 8px; }
+  #errmsg { color: #fda4af; padding: 0 20px; text-align: center; line-height: 1.5; }
 
+  /* 사진 확인/직접입력 화면 */
   #photoReview {
     display: none;
     flex: 1;
     width: 100%;
     overflow-y: auto;
-    padding: 12px 18px calc(env(safe-area-inset-bottom, 0px) + 24px);
+    padding: 14px 18px calc(env(safe-area-inset-bottom, 0px) + 24px);
     flex-direction: column;
     align-items: center;
     gap: 14px;
-    background: #0d1117;
+    background: #0b1120;
   }
-  #photoReview.open {
-    display: flex;
-  }
+  #photoReview.open { display: flex; }
   #photoPreviewWrap {
     width: 100%;
     max-width: 440px;
-    background: #161b22;
-    border: 1px solid rgba(255,255,255,0.14);
-    border-radius: 14px;
+    background: #131c2e;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 16px;
     overflow: hidden;
     display: flex;
     align-items: center;
@@ -421,34 +796,25 @@
     min-height: 160px;
     max-height: 38vh;
   }
-  #photoPreviewImg {
-    width: 100%;
-    max-height: 38vh;
-    object-fit: contain;
-    display: block;
-  }
+  #photoPreviewImg { width: 100%; max-height: 38vh; object-fit: contain; display: block; }
   #photoResultCard {
     width: 100%;
     max-width: 440px;
-    background: #161b22;
-    border: 1px solid rgba(255,255,255,0.14);
-    border-radius: 14px;
-    padding: 14px 16px;
+    background: #131c2e;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 16px;
+    padding: 16px;
     text-align: center;
   }
   #photoResultCard.ok {
-    border-color: #5ccf92;
-    background: rgba(29, 122, 70, 0.22);
+    border-color: #34d399;
+    background: rgba(16, 185, 129, 0.18);
   }
   #photoResultCard.fail {
     border-color: #fb7185;
-    background: rgba(190, 18, 60, 0.22);
+    background: rgba(225, 29, 72, 0.18);
   }
-  #photoResultLabel {
-    font-size: 13px;
-    color: #98a2ad;
-    margin-bottom: 6px;
-  }
+  #photoResultLabel { font-size: 13px; color: #94a3b8; margin-bottom: 6px; font-weight: 600; }
   #photoResultValue {
     font-size: 22px;
     font-weight: 800;
@@ -459,53 +825,40 @@
     white-space: pre-line;
     line-height: 1.4;
   }
-  #photoResultCard.ok #photoResultValue {
-    color: #8fe3b0;
-  }
-  #photoResultCard.fail #photoResultValue {
-    font-size: 15px;
-    font-weight: 700;
-    letter-spacing: 0;
-    color: #ffb4a8;
-  }
+  #photoResultCard.ok #photoResultValue { color: #6ee7b7; }
+  #photoResultCard.fail #photoResultValue { font-size: 15px; font-weight: 700; letter-spacing: 0; color: #fda4af; }
   #photoManualBox {
     display: none;
     width: 100%;
     max-width: 440px;
-    background: #161b22;
-    border: 1.5px solid #6f93ff;
+    background: #131c2e;
+    border: 1.5px solid #3b82f6;
     border-radius: 14px;
     padding: 10px;
     gap: 8px;
     align-items: center;
   }
-  #photoManualBox.open {
-    display: flex;
-  }
+  #photoManualBox.open { display: flex; }
   #photoManualInput {
     flex: 1;
     min-width: 0;
     padding: 12px;
-    border: 1px solid rgba(255,255,255,0.2);
+    border: 1px solid rgba(255, 255, 255, 0.2);
     border-radius: 10px;
-    background: #0d1117;
+    background: #0b1120;
     color: #ffffff;
     font: inherit;
     font-size: 18px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
-  #photoManualInput::placeholder {
-    color: #66707a;
-    font-weight: 400;
-    font-size: 15px;
-  }
+  #photoManualInput::placeholder { color: #64748b; font-weight: 400; font-size: 15px; }
   #photoManualApplyBtn {
     flex: none;
-    padding: 12px 16px;
+    padding: 12px 18px;
     border: 0;
     border-radius: 10px;
-    background: #1f4fd8;
+    background: #2563eb;
     color: #ffffff;
     font: inherit;
     font-size: 15px;
@@ -513,8 +866,7 @@
     cursor: pointer;
     white-space: nowrap;
   }
-  #photoManualApplyBtn:active { transform: scale(0.98); }
-
+  #photoManualApplyBtn:active { transform: scale(0.97); }
   #photoReviewActions {
     width: 100%;
     max-width: 440px;
@@ -524,33 +876,18 @@
   #photoReviewActions button {
     flex: 1;
     padding: 14px 10px;
-    border-radius: 12px;
+    border-radius: 13px;
     font: inherit;
     font-size: 15px;
     font-weight: 700;
     cursor: pointer;
     white-space: nowrap;
   }
-  #photoReviewActions button:active { transform: scale(0.98); }
-  #photoConfirmBtn {
-    display: none;
-    border: 0;
-    background: #1d7a46;
-    color: #ffffff;
-  }
-  #photoConfirmBtn.show {
-    display: inline-block;
-  }
-  #photoRetakeBtn {
-    border: 0;
-    background: #ffd479;
-    color: #16202a;
-  }
-  #photoManualBtn {
-    border: 1px solid rgba(255,255,255,0.25);
-    background: rgba(255,255,255,0.12);
-    color: #ffffff;
-  }
+  #photoReviewActions button:active { transform: scale(0.97); }
+  #photoConfirmBtn { display: none; border: 0; background: #059669; color: #ffffff; }
+  #photoConfirmBtn.show { display: inline-block; }
+  #photoRetakeBtn { border: 0; background: #facc15; color: #0f172a; }
+  #photoManualBtn { border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.12); color: #ffffff; }
 </style>
 </head>
 <body>
@@ -558,37 +895,63 @@
 <section id="viewHome" class="view active" aria-label="메인 화면">
   <main class="home-wrap">
     <div class="home-head">
-      <h1>바코드 관리</h1>
-      <p class="home-sub">원하는 작업을 선택해 주세요</p>
-    </div>
-    <div class="home-menu">
-      <button class="menu-btn primary" id="goRegisterBtn" type="button">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+      <div class="brand-badge" aria-hidden="true">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
           <path d="M3 5v14M7 5v14M11 5v14M15 5v14M20 5v14"/>
         </svg>
-        바코드등록
-      </button>
-      <button class="menu-btn secondary" id="goLookupBtn" type="button">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="7"/>
-          <path d="M21 21l-4.35-4.35"/>
+      </div>
+      <h1 class="home-title">
+        <span class="store-name">장보는집 고산점</span>
+        <span class="sys-name">바코드 전송 시스템</span>
+      </h1>
+      <p class="home-sub">원하는 작업을 선택해 주세요</p>
+    </div>
+
+    <div class="home-menu">
+      <button class="menu-btn primary" id="goRegisterBtn" type="button">
+        <span class="menu-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M3 5v14M7 5v14M11 5v14M15 5v14M20 5v14"/>
+          </svg>
+        </span>
+        <span class="menu-text">
+          <span class="menu-title">바코드등록</span>
+          <span class="menu-desc">요청 상품 스캔 및 시트 전송</span>
+        </span>
+        <svg class="menu-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="9 18 15 12 9 6"/>
         </svg>
-        상품조회
+      </button>
+
+      <button class="menu-btn secondary" id="goLookupBtn" type="button">
+        <span class="menu-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="7"/>
+            <path d="M21 21l-4.35-4.35"/>
+          </svg>
+        </span>
+        <span class="menu-text">
+          <span class="menu-title">상품조회</span>
+          <span class="menu-desc">상품DB 등록 여부 및 상품명 확인</span>
+        </span>
+        <svg class="menu-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="9 18 15 12 9 6"/>
+        </svg>
       </button>
     </div>
   </main>
 </section>
 
-<!-- 2. 바코드등록 화면 (기존 목록 스캔 기능) -->
+<!-- 2. 바코드등록 화면 -->
 <section id="viewRegister" class="view" aria-label="바코드 등록">
   <main>
     <header class="top">
       <div class="top-left">
         <button class="back-btn" id="backFromRegisterBtn" type="button">← 메인</button>
-        <h1>상품 바코드 목록</h1>
+        <h1>바코드 요청 목록</h1>
       </div>
       <button class="refresh-btn" id="refreshBtn" type="button" aria-label="목록 새로고침">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
           <polyline points="21 3 21 9 15 9"/>
         </svg>
@@ -643,14 +1006,18 @@
     </div>
 
     <div class="lookup-result" id="lookupResult" role="status" aria-live="polite">
-      <div class="lookup-res-tag" id="lookupResTag"></div>
-      <div class="lookup-res-name" id="lookupResName"></div>
-      <div class="lookup-res-code" id="lookupResCode"></div>
-      <div class="lookup-res-meta" id="lookupResMeta"></div>
+      <div class="lookup-res-headline" id="lookupResHeadline"></div>
+      <div class="lookup-res-body" id="lookupResBody">
+        <div class="lookup-res-label" id="lookupResLabel">상품명</div>
+        <div class="lookup-res-name" id="lookupResName"></div>
+        <div class="lookup-res-code" id="lookupResCode"></div>
+        <div class="lookup-res-meta" id="lookupResMeta"></div>
+      </div>
     </div>
   </main>
 </section>
 
+<!-- 카메라 스캔 오버레이 -->
 <div id="overlay" role="dialog" aria-modal="true" aria-label="바코드 스캔 카메라">
   <header>
     <span class="target-label" id="scanTargetLabel">바코드 스캔</span>
@@ -701,7 +1068,9 @@
   var lookupInput = document.getElementById('lookupInput');
   var lookupBtn = document.getElementById('lookupBtn');
   var lookupResult = document.getElementById('lookupResult');
-  var lookupResTag = document.getElementById('lookupResTag');
+  var lookupResHeadline = document.getElementById('lookupResHeadline');
+  var lookupResBody = document.getElementById('lookupResBody');
+  var lookupResLabel = document.getElementById('lookupResLabel');
   var lookupResName = document.getElementById('lookupResName');
   var lookupResCode = document.getElementById('lookupResCode');
   var lookupResMeta = document.getElementById('lookupResMeta');
@@ -793,23 +1162,42 @@
     }
   });
 
+  // ===== URL 해시 기반 화면 전환 (기기 새로고침 시 현재 화면 유지) =====
+  function getViewUrl(viewName) {
+    var base = location.href.split('#')[0];
+    if (viewName === 'register') return base + '#register';
+    if (viewName === 'lookup') return base + '#lookup';
+    return base;
+  }
+
+  function getViewFromHash() {
+    var h = String(location.hash || '').replace(/^#/, '').toLowerCase();
+    if (h === 'register') return 'register';
+    if (h === 'lookup') return 'lookup';
+    return 'home';
+  }
+
   function pushCameraHistoryState() {
     try {
-      history.pushState({ cameraOpen: true }, '', location.href);
+      history.pushState({ view: currentView, cameraOpen: true }, '', getViewUrl(currentView));
     } catch (e) {}
   }
 
-  function showView(viewName, pushHist) {
+  function showView(viewName, historyMode) {
+    // historyMode: 'push' | 'replace' | 'none'
     currentView = viewName;
     viewHome.classList.toggle('active', viewName === 'home');
     viewRegister.classList.toggle('active', viewName === 'register');
     viewLookup.classList.toggle('active', viewName === 'lookup');
 
-    if (pushHist) {
-      try {
-        history.pushState({ view: viewName }, '', location.href);
-      } catch (e) {}
-    }
+    try {
+      var targetUrl = getViewUrl(viewName);
+      if (historyMode === 'push') {
+        history.pushState({ view: viewName }, '', targetUrl);
+      } else if (historyMode === 'replace') {
+        history.replaceState({ view: viewName }, '', targetUrl);
+      }
+    } catch (e) {}
 
     if (viewName === 'register' && !registerLoadedOnce) {
       registerLoadedOnce = true;
@@ -823,40 +1211,35 @@
         return;
       }
     }
-    showView('home', false);
+    showView('home', 'replace');
   }
 
-  (function initBackGuard() {
-    try {
-      history.replaceState({ view: 'home' }, '', location.href);
-      window.addEventListener('popstate', function () {
-        if (allowLeave) return;
+  (function initRoutingAndBackGuard() {
+    var initialView = getViewFromHash();
+    showView(initialView, 'replace');
 
-        if (scanning || overlay.classList.contains('open')) {
-          closeOverlay();
-          if (currentView === 'register') {
-            setStatus('카메라 스캔을 닫았습니다.', 'ok');
-          }
-          return;
-        }
+    window.addEventListener('popstate', function () {
+      if (allowLeave) return;
 
+      if (scanning || overlay.classList.contains('open')) {
+        closeOverlay();
         if (currentView === 'register') {
-          if (hasUnsavedWork()) {
-            if (!confirm('전송되지 않은 바코드 내역이 있습니다. 메인 화면으로 이동하시겠습니까?')) {
-              history.pushState({ view: 'register' }, '', location.href);
-              return;
-            }
-          }
-          showView('home', false);
-          return;
+          setStatus('카메라 스캔을 닫았습니다.', 'ok');
         }
+        return;
+      }
 
-        if (currentView === 'lookup') {
-          showView('home', false);
+      var nextView = getViewFromHash();
+      if (currentView === 'register' && nextView !== 'register' && hasUnsavedWork()) {
+        if (!confirm('전송되지 않은 바코드 내역이 있습니다. 메인 화면으로 이동하시겠습니까?')) {
+          try {
+            history.pushState({ view: 'register' }, '', getViewUrl('register'));
+          } catch (e) {}
           return;
         }
-      });
-    } catch (e) {}
+      }
+      showView(nextView, 'none');
+    });
   })();
 
   function formatBarcode(code, fmt) {
@@ -1087,6 +1470,7 @@
     photoBtn.classList.add('show');
   }
 
+  var capturingPhoto = false;
   function triggerPhotoCapture() {
     capturingPhoto = true;
     photoInput.value = '';
@@ -1142,7 +1526,6 @@
     var file = photoInput.files && photoInput.files[0];
     if (!file) return;
 
-    // 라이브 카메라를 중지하고 사진 확인 화면으로 전환
     stopCamera();
     readerEl.style.display = 'none';
     liveHintWrap.style.display = 'none';
@@ -1352,6 +1735,7 @@
     photoBtnSticky = false;
     struggleTicks = 0;
     photoBtn.classList.remove('show');
+    resetPhotoReviewUI();
     setStatus('');
     setHint('카메라 여는 중…', '');
     hintSub.textContent = '';
@@ -1872,7 +2256,6 @@
   sendAllBtn.addEventListener('click', handleBulkSend);
 
   document.getElementById('closeBtn').addEventListener('click', closeOverlay);
-    var capturingPhoto = false;
   document.addEventListener('visibilitychange', function () {
     if (document.hidden && !capturingPhoto && !photoReview.classList.contains('open')) {
       closeOverlay();
@@ -1930,7 +2313,10 @@
     lookingUp = true;
     lookupBtn.disabled = true;
     lookupResult.className = 'lookup-result open';
-    lookupResTag.textContent = '상품DB에서 조회 중…';
+    lookupResHeadline.textContent = '상품DB에서 조회 중…';
+    lookupResBody.classList.remove('hidden');
+    lookupResLabel.textContent = '조회 바코드';
+    lookupResName.style.display = 'none';
     lookupResName.textContent = '';
     lookupResCode.textContent = formatBarcode(code, fmt);
     lookupResCode.style.display = '';
@@ -1940,8 +2326,11 @@
       .then(function (res) {
         if (!res || !res.ok) {
           lookupResult.className = 'lookup-result open not-found';
-          lookupResTag.textContent = '조회 오류';
-          lookupResName.textContent = (res && res.message) ? res.message : '조회에 실패했습니다.';
+          lookupResHeadline.textContent = '조회에 실패했습니다';
+          lookupResBody.classList.remove('hidden');
+          lookupResLabel.textContent = '오류 내용';
+          lookupResName.style.display = '';
+          lookupResName.textContent = (res && res.message) ? res.message : '잠시 후 다시 시도해 주세요.';
           lookupResCode.style.display = 'none';
           lookupResMeta.textContent = '';
           return;
@@ -1949,7 +2338,10 @@
 
         if (res.found) {
           lookupResult.className = 'lookup-result open found';
-          lookupResTag.textContent = '상품DB 조회 결과';
+          lookupResHeadline.textContent = '등록된 바코드 입니다';
+          lookupResBody.classList.remove('hidden');
+          lookupResLabel.textContent = '상품명';
+          lookupResName.style.display = '';
           lookupResName.textContent = res.name || '(상품명 없음)';
           lookupResCode.textContent = formatBarcode(res.barcode || code, fmt);
           lookupResCode.style.display = '';
@@ -1960,17 +2352,23 @@
           if (navigator.vibrate) { try { navigator.vibrate(50); } catch (e) {} }
         } else {
           lookupResult.className = 'lookup-result open not-found';
-          lookupResTag.textContent = '미등록 바코드';
-          lookupResName.textContent = '상품DB에 등록되지 않은 바코드입니다.';
+          lookupResHeadline.textContent = '등록되지 않은 바코드 입니다';
+          lookupResBody.classList.remove('hidden');
+          lookupResLabel.textContent = '조회한 바코드';
+          lookupResName.style.display = 'none';
+          lookupResName.textContent = '';
           lookupResCode.textContent = formatBarcode(code, fmt);
           lookupResCode.style.display = '';
-          lookupResMeta.textContent = '';
+          lookupResMeta.textContent = '상품DB에 일치하는 항목이 없습니다.';
           if (navigator.vibrate) { try { navigator.vibrate([100, 50, 100]); } catch (e) {} }
         }
       })
       .catch(function (err) {
         lookupResult.className = 'lookup-result open not-found';
-        lookupResTag.textContent = '조회 실패';
+        lookupResHeadline.textContent = '조회 실패';
+        lookupResBody.classList.remove('hidden');
+        lookupResLabel.textContent = '오류 내용';
+        lookupResName.style.display = '';
         lookupResName.textContent = (err && err.message) ? err.message : String(err);
         lookupResCode.style.display = 'none';
         lookupResMeta.textContent = '';
@@ -1983,11 +2381,11 @@
 
   // ===== 메인/조회 화면 이벤트 =====
   goRegisterBtn.addEventListener('click', function () {
-    showView('register', true);
+    showView('register', 'push');
   });
 
   goLookupBtn.addEventListener('click', function () {
-    showView('lookup', true);
+    showView('lookup', 'push');
   });
 
   backFromRegisterBtn.addEventListener('click', goHomeFromSubView);
