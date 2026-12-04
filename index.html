@@ -163,7 +163,6 @@
   var confirmAddBtn = document.getElementById('confirmAddBtn');
   var cancelAddBtn = document.getElementById('cancelAddBtn');
 
-  // [{ name: '상품명', barcode: '' }, ...]
   var items = [];
   var loading = false;
   var loadFailed = false;
@@ -339,8 +338,7 @@
     } else if (dur < HELP_AFTER_MS) {
       setHint('바코드를 읽는 중… 초점을 맞추고 있어요', 'read');
     } else {
-      setHint('인식이 어려운 바코드예요.
-사진으로 찍어서 읽어주세요', 'warn');
+      setHint('인식이 어려운 바코드예요.\n사진으로 찍어서 읽어주세요', 'warn');
     }
   }
 
@@ -525,7 +523,6 @@
       });
   }
 
-  // ===== 하단 [+ 직접등록] =====
   openAddBtn.addEventListener('click', function () {
     addBox.classList.add('open');
     newProductInput.value = '';
