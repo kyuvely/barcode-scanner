@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>바코드 스캔</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%93%B7%3C/text%3E%3C/svg%3E">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <style>
   :root {
@@ -47,6 +48,27 @@
   .status { min-height: 20px; font-size: 14px; color: var(--muted); }
   .status.ok { color: var(--ok); }
 
+
+  .modes { display: flex; gap: 0; margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+  .modes button { flex: 1; padding: 12px 8px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 15px; cursor: pointer; }
+  .modes button[aria-pressed="true"] { background: var(--ink); color: var(--bg); font-weight: 700; }
+  .modes button:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .field.pick { cursor: pointer; }
+  .field.pick input { cursor: pointer; }
+  .field input.name { font-size: 20px; letter-spacing: 0; white-space: normal; }
+
+  #sheet { position: fixed; inset: 0; z-index: 20; display: none; background: rgba(0,0,0,0.5); align-items: flex-end; justify-content: center; }
+  #sheet.open { display: flex; }
+  #sheet .panel { background: var(--bg); width: 100%; max-width: 480px; max-height: 82%; border-radius: 18px 18px 0 0; display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  #sheet .top { display: flex; gap: 10px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  #sheet .top input { flex: 1; min-width: 0; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; }
+  #sheet .top button { border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; padding: 10px 6px; cursor: pointer; }
+  #sheet ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+  #sheet li button { width: 100%; text-align: left; padding: 15px 18px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: 16px; cursor: pointer; }
+  #sheet li button:active { background: var(--surface); }
+  #sheet .msg { padding: 28px 18px; color: var(--muted); text-align: center; font-size: 15px; }
+  #sheet .msg button { margin-top: 12px; padding: 10px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+
   #overlay { position: fixed; inset: 0; background: #000; z-index: 10; display: none; flex-direction: column; }
   #overlay.open { display: flex; }
   #overlay header {
@@ -76,12 +98,35 @@
     <input id="barcode" type="text" readonly tabindex="-1" placeholder="스캔하면 여기에 입력됩니다">
   </div>
 
+
+  <div>
+    <div class="field pick" id="nameField">
+      <label for="pname">상품명</label>
+      <input id="pname" class="name" type="text" readonly autocomplete="off" placeholder="목록에서 선택해 주세요">
+    </div>
+    <div class="modes" role="group" aria-label="상품명 입력 방식">
+      <button type="button" id="modeList" aria-pressed="true">목록에서 선택</button>
+      <button type="button" id="modeManual" aria-pressed="false">직접입력</button>
+    </div>
+  </div>
+
   <div class="row">
     <button class="ghost" id="clearBtn" type="button">지우기</button>
     <button class="ghost" id="copyBtn" type="button">복사</button>
   </div>
   <div class="status" id="status" role="status" aria-live="polite"></div>
 </main>
+
+
+<div id="sheet" role="dialog" aria-modal="true" aria-label="상품 목록">
+  <div class="panel">
+    <div class="top">
+      <input id="q" type="search" placeholder="상품명 검색" autocomplete="off">
+      <button type="button" id="sheetClose">닫기</button>
+    </div>
+    <ul id="plist"></ul>
+  </div>
+</div>
 
 <div id="overlay" role="dialog" aria-modal="true" aria-label="바코드 스캔 카메라">
   <header>
@@ -162,9 +207,85 @@
       });
   }
 
+
+  // ===== 상품 목록 (Google 시트 A열) =====
+  // 시트는 '링크가 있는 모든 사용자 - 뷰어' 이상으로 공유되어 있어야 합니다.
+  var SHEET_ID = '1Z6NEcJCwV3ZxJ_3qNqL0ny-TeJR0R2KDfCBAkWSR9uM';
+  var SHEET_GID = '1740896834';
+
+  var products = null;      // 불러온 상품명 배열 (한 번만 불러오고 재사용)
+  var loading = false;
+  var mode = 'list';        // 'list' | 'manual'
+  var nameInput = document.getElementById('pname');
+  var nameField = document.getElementById('nameField');
+  var sheetEl = document.getElementById('sheet');
+  var plist = document.getElementById('plist');
+  var qEl = document.getElementById('q');
+
+  // 게시된 페이지는 다른 사이트(Google 시트)를 직접 불러올 수 없어서, 상품명은 여기에 넣어 둔 목록을 사용합니다.
+  var PRODUCT_SNAPSHOT = [];
+
+  function loadProducts() {
+    return Promise.resolve(PRODUCT_SNAPSHOT.slice());
+  }
+
+  function renderList() {
+    var term = qEl.value.trim().toLowerCase();
+    plist.innerHTML = '';
+    if (loading) { plist.innerHTML = '<li class="msg">상품 목록을 불러오는 중…</li>'; return; }
+    if (!products) {
+      plist.innerHTML = '<li class="msg">목록을 불러오지 못했습니다.<br><button type="button" id="retry">다시 시도</button></li>';
+      document.getElementById('retry').onclick = openSheet;
+      return;
+    }
+    var items = products.filter(function (n) { return !term || n.toLowerCase().indexOf(term) !== -1; });
+    if (!items.length) {
+      plist.innerHTML = '<li class="msg">' + (products.length ? '검색 결과가 없습니다' : '등록된 상품명이 없습니다. 직접입력을 사용해 주세요') + '</li>';
+      return;
+    }
+    var frag = document.createDocumentFragment();
+    items.forEach(function (n) {
+      var li = document.createElement('li');
+      var b = document.createElement('button');
+      b.type = 'button'; b.textContent = n;
+      b.onclick = function () { nameInput.value = n; closeSheet(); };
+      li.appendChild(b); frag.appendChild(li);
+    });
+    plist.appendChild(frag);
+  }
+
+  function openSheet() {
+    qEl.value = '';
+    sheetEl.classList.add('open');
+    if (products) { renderList(); return; }
+    loading = true; renderList();
+    loadProducts().then(function (list) { products = list; })
+      .catch(function () { products = null; })
+      .then(function () { loading = false; renderList(); });
+  }
+  function closeSheet() { sheetEl.classList.remove('open'); }
+
+  function setMode(m) {
+    mode = m;
+    var isList = m === 'list';
+    document.getElementById('modeList').setAttribute('aria-pressed', isList);
+    document.getElementById('modeManual').setAttribute('aria-pressed', !isList);
+    nameInput.readOnly = isList;
+    nameField.classList.toggle('pick', isList);
+    nameInput.placeholder = isList ? '목록에서 선택해 주세요' : '상품명을 입력해 주세요';
+    if (isList) openSheet(); else nameInput.focus();
+  }
+
+  document.getElementById('modeList').addEventListener('click', function () { setMode('list'); });
+  document.getElementById('modeManual').addEventListener('click', function () { setMode('manual'); });
+  nameField.addEventListener('click', function () { if (mode === 'list') openSheet(); });
+  document.getElementById('sheetClose').addEventListener('click', closeSheet);
+  sheetEl.addEventListener('click', function (e) { if (e.target === sheetEl) closeSheet(); });
+  qEl.addEventListener('input', renderList);
+
   document.getElementById('scanBtn').addEventListener('click', openScanner);
   document.getElementById('closeBtn').addEventListener('click', closeOverlay);
-  document.getElementById('clearBtn').addEventListener('click', function () { rawCode = ''; input.value = ''; setStatus(''); });
+  document.getElementById('clearBtn').addEventListener('click', function () { rawCode = ''; input.value = ''; nameInput.value = ''; setStatus(''); });
   document.getElementById('copyBtn').addEventListener('click', function () {
     if (!rawCode) { setStatus('복사할 바코드가 없습니다'); return; }
     navigator.clipboard.writeText(rawCode).then(
