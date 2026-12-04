@@ -246,17 +246,17 @@
   var loadFailed = false;
   var allowLeave = false;
 
-  var ALLOWED_1D_FORMATS = (typeof Html5QrcodeSupportedFormats !== 'undefined') ? [
-    Html5QrcodeSupportedFormats.EAN_13,
-    Html5QrcodeSupportedFormats.EAN_8,
-    Html5QrcodeSupportedFormats.UPC_A,
-    Html5QrcodeSupportedFormats.UPC_E,
-    Html5QrcodeSupportedFormats.CODE_128,
-    Html5QrcodeSupportedFormats.CODE_39,
-    Html5QrcodeSupportedFormats.CODE_93,
-    Html5QrcodeSupportedFormats.CODABAR,
-    Html5QrcodeSupportedFormats.ITF
-  ] : null;
+  function getAllowed1DFormats() {
+    if (typeof Html5QrcodeSupportedFormats === 'undefined') return null;
+    var names = ['EAN_13', 'EAN_8', 'UPC_A', 'UPC_E', 'CODE_128', 'CODE_39', 'CODE_93', 'CODABAR', 'ITF'];
+    var list = [];
+    for (var i = 0; i < names.length; i++) {
+      if (typeof Html5QrcodeSupportedFormats[names[i]] !== 'undefined') {
+        list.push(Html5QrcodeSupportedFormats[names[i]]);
+      }
+    }
+    return list.length ? list : null;
+  }
 
   function hasUnsavedWork() {
     return scanning || items.some(function (it) { return !!it.barcode || !!it.isManual; });
@@ -479,7 +479,8 @@
       experimentalFeatures: { useBarCodeDetectorIfSupported: true },
       verbose: false
     };
-    if (ALLOWED_1D_FORMATS) opts.formatsToSupport = ALLOWED_1D_FORMATS;
+    var formats = getAllowed1DFormats();
+    if (formats) opts.formatsToSupport = formats;
 
     var fileScanner;
     try {
@@ -636,7 +637,8 @@
       experimentalFeatures: { useBarCodeDetectorIfSupported: true },
       verbose: false
     };
-    if (ALLOWED_1D_FORMATS) opts.formatsToSupport = ALLOWED_1D_FORMATS;
+    var formats = getAllowed1DFormats();
+    if (formats) opts.formatsToSupport = formats;
 
     try {
       scanner = new Html5Qrcode('reader', opts);
@@ -669,114 +671,36 @@
       });
   }
 
-  // ===== 상품 목록 로딩 (gviz + CSV 폴백 + 마지막 정상 캐시 폴백) =====
+  // ===== 상품 목록 (Google 시트 A열) =====
   var SHEET_ID = '1Z6NEcJCwV3ZxJ_3qNqL0ny-TeJR0R2KDfCBAkWSR9uM';
   var SHEET_GID = '1740896834';
-  var CACHE_KEY = 'barcode_product_list_cache_' + SHEET_ID + '_' + SHEET_GID;
 
-  function parseProductNamesFromRows(rawNames) {
-    var seen = {}, out = [];
-    rawNames.forEach(function (v) {
-      var clean = v == null ? '' : String(v).trim();
-      if (!clean || clean === '상품명' || seen[clean]) return;
-      seen[clean] = true;
-      out.push(clean);
-    });
-    return out;
-  }
-
-  function loadProductsViaGviz() {
+  function loadProducts() {
     return new Promise(function (resolve, reject) {
-      var cb = '__gv' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+      var cb = '__gv' + Date.now();
       var tag = document.createElement('script');
       var done = false;
       function finish(fn, v) {
         if (done) return; done = true;
-        clearTimeout(timer);
-        try { delete window[cb]; } catch (e) {}
-        if (tag && tag.parentNode) tag.parentNode.removeChild(tag);
-        fn(v);
+        clearTimeout(timer); delete window[cb]; tag.remove(); fn(v);
       }
-      var timer = setTimeout(function () { finish(reject, new Error('gviz timeout')); }, 7000);
+      var timer = setTimeout(function () { finish(reject, new Error('timeout')); }, 12000);
       window[cb] = function (res) {
-        if (!res || !res.table || !Array.isArray(res.table.rows)) {
-          finish(reject, new Error('bad gviz'));
-          return;
-        }
-        var raw = res.table.rows.map(function (r) {
-          var c = r && r.c && r.c[0];
-          return c && c.v != null ? String(c.v) : '';
+        if (!res || res.status !== 'ok' || !res.table) { finish(reject, new Error('bad')); return; }
+        var seen = {}, out = [];
+        res.table.rows.forEach(function (r) {
+          var c = r.c && r.c[0];
+          var v = c && c.v != null ? String(c.v).trim() : '';
+          if (!v || v === '상품명' || seen[v]) return;
+          seen[v] = true; out.push(v);
         });
-        finish(resolve, parseProductNamesFromRows(raw));
+        finish(resolve, out);
       };
-      tag.onerror = function () { finish(reject, new Error('gviz load error')); };
+      tag.onerror = function () { finish(reject, new Error('load')); };
       tag.src = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID +
         '/gviz/tq?gid=' + SHEET_GID + '&headers=0&tq=' + encodeURIComponent('select A') +
         '&tqx=' + encodeURIComponent('responseHandler:' + cb);
       document.head.appendChild(tag);
-    });
-  }
-
-  function parseFirstCsvColumn(csvText) {
-    var rows = [];
-    var cur = '', row = [], inQuotes = false;
-    for (var i = 0; i < csvText.length; i++) {
-      var ch = csvText[i];
-      var next = csvText[i + 1];
-      if (inQuotes) {
-        if (ch === '"' && next === '"') { cur += '"'; i++; }
-        else if (ch === '"') { inQuotes = false; }
-        else { cur += ch; }
-      } else {
-        if (ch === '"') { inQuotes = true; }
-        else if (ch === ',') { row.push(cur); cur = ''; }
-        else if (ch === '
-' && next === '
-') { row.push(cur); rows.push(row[0] || ''); row = []; cur = ''; i++; }
-        else if (ch === '
-' || ch === '
-') { row.push(cur); rows.push(row[0] || ''); row = []; cur = ''; }
-        else { cur += ch; }
-      }
-    }
-    if (cur.length > 0 || row.length > 0) {
-      row.push(cur);
-      rows.push(row[0] || '');
-    }
-    return parseProductNamesFromRows(rows);
-  }
-
-  function loadProductsViaCsv() {
-    var url = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID +
-      '/export?format=csv&gid=' + SHEET_GID + '&t=' + Date.now();
-    return fetch(url, { cache: 'no-store' }).then(function (resp) {
-      if (!resp.ok) throw new Error('csv http ' + resp.status);
-      return resp.text();
-    }).then(function (txt) {
-      return parseFirstCsvColumn(txt);
-    });
-  }
-
-  function readCachedProducts() {
-    try {
-      var raw = localStorage.getItem(CACHE_KEY);
-      if (!raw) return null;
-      var parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : null;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function writeCachedProducts(list) {
-    try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify(list));
-    } catch (e) {}
-  }
-
-  function loadProducts() {
-    return loadProductsViaGviz().catch(function () {
-      return loadProductsViaCsv();
     });
   }
 
@@ -788,7 +712,7 @@
 
   function renderList() {
     plist.innerHTML = '';
-    if (loading && !items.length) {
+    if (loading) {
       plist.innerHTML = '<li class="msg">상품 목록을 불러오는 중…</li>';
       updateSendAllButton();
       return;
@@ -868,50 +792,16 @@
     updateSendAllButton();
   }
 
-  function applyProductNames(list) {
-    var existingByName = {};
-    var manualItems = [];
-    items.forEach(function (it) {
-      if (it.isManual) {
-        manualItems.push(it);
-      } else if (it.barcode || it.dupWith) {
-        existingByName[it.name] = it;
-      }
-    });
-
-    items = list.map(function (name) {
-      if (existingByName[name]) {
-        return {
-          name: name,
-          barcode: existingByName[name].barcode,
-          format: existingByName[name].format,
-          dupWith: existingByName[name].dupWith,
-          isManual: false
-        };
-      }
-      return { name: name, barcode: '', format: '', dupWith: '', isManual: false };
-    }).concat(manualItems);
-    recomputeDuplicates();
-  }
-
   function fetchList() {
-    var cached = readCachedProducts();
-    if (cached && cached.length && !items.length) {
-      applyProductNames(cached);
-    }
     loading = true;
     loadFailed = false;
     renderList();
-
     loadProducts()
       .then(function (list) {
-        writeCachedProducts(list);
-        applyProductNames(list);
+        items = list.map(function (name) { return { name: name, barcode: '', format: '', dupWith: '', isManual: false }; });
       })
       .catch(function () {
-        if (!items.length) {
-          loadFailed = true;
-        }
+        loadFailed = true;
       })
       .then(function () {
         loading = false;
