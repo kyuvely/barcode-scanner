@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>바코드 스캔 목록 v19</title>
+<title>바코드 스캔 목록 v20</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <style>
   :root {
@@ -971,14 +971,49 @@
 
   function hasCellValue(cell) {
     if (!cell) return false;
-    var parts = [];
-    if (cell.v != null) parts.push(String(cell.v));
-    if (cell.f != null) parts.push(String(cell.f));
-    var joined = parts.join('').replace(/[\s\u200B-\u200D\uFEFF]/g, '');
-    return joined.length > 0;
+    var vStr = cell.v != null ? String(cell.v) : '';
+    var fStr = cell.f != null ? String(cell.f) : '';
+    var cleaned = (vStr + fStr).replace(/[\s\u200B-\u200D\uFEFF]/g, '');
+    return cleaned.length > 0;
   }
 
-  function loadProducts() {
+  function loadProductsViaGasList() {
+    return new Promise(function (resolve, reject) {
+      var cb = '__gasListCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+      var tag = document.createElement('script');
+      var done = false;
+      function finish(fn, v) {
+        if (done) return; done = true;
+        clearTimeout(timer);
+        try { delete window[cb]; } catch (e) {}
+        if (tag && tag.parentNode) tag.parentNode.removeChild(tag);
+        fn(v);
+      }
+      var timer = setTimeout(function () { finish(reject, new Error('gas list timeout')); }, 8000);
+      window[cb] = function (res) {
+        if (!res || !res.ok || !Array.isArray(res.items)) {
+          finish(reject, new Error('gas list empty/unsupported'));
+          return;
+        }
+        var out = res.items.filter(function (entry) {
+          var b = entry && entry.barcode != null ? String(entry.barcode).replace(/[\s\u200B-\u200D\uFEFF]/g, '') : '';
+          return entry && entry.name && b.length === 0;
+        }).map(function (entry) {
+          return {
+            name: String(entry.name).trim(),
+            sheetRow: Number(entry.row) || 0
+          };
+        });
+        finish(resolve, out);
+      };
+      tag.onerror = function () { finish(reject, new Error('gas list error')); };
+      var sep = GAS_EXEC_URL.indexOf('?') === -1 ? '?' : '&';
+      tag.src = GAS_EXEC_URL + sep + 'action=list&callback=' + encodeURIComponent(cb) + '&t=' + Date.now();
+      document.head.appendChild(tag);
+    });
+  }
+
+  function loadProductsViaGviz() {
     return new Promise(function (resolve, reject) {
       var cb = '__gv' + Date.now() + '_' + Math.floor(Math.random() * 10000);
       var tag = document.createElement('script');
@@ -1021,6 +1056,12 @@
         '/gviz/tq?gid=' + SHEET_GID + '&headers=0&tq=' + encodeURIComponent('select A, B') +
         '&tqx=' + encodeURIComponent('responseHandler:' + cb);
       document.head.appendChild(tag);
+    });
+  }
+
+  function loadProducts() {
+    return loadProductsViaGasList().catch(function () {
+      return loadProductsViaGviz();
     });
   }
 
