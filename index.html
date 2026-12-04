@@ -1,4 +1,4 @@
-html_content = """<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
@@ -456,7 +456,7 @@ html_content = """<!DOCTYPE html>
     } else if (dur < HELP_AFTER_MS) {
       setHint('바코드를 읽는 중… 초점을 맞추고 있어요', 'read');
     } else {
-      setHint('인식이 어려운 바코드예요.\\n사진으로 찍어서 읽어주세요', 'warn');
+      setHint('인식이 어려운 바코드예요.\n사진으로 찍어서 읽어주세요', 'warn');
     }
   }
 
@@ -714,9 +714,3 @@ html_content = """<!DOCTYPE html>
 </script>
 </body>
 </html>
-"""
-
-with open("index-v6.html", "w", encoding="utf-8") as f:
-    f.write(html_content)
-
-print("index-v6.html created successfully")
