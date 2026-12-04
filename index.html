@@ -180,7 +180,7 @@
     return (10 - (sum % 10)) % 10 === last;
   }
 
-  function onDecoded(text) {
+  function onDecoded(text, result) {
     if (!scanning) return;
     if (!checkDigitOk(text)) { return; }                // 잘못 읽힌 값은 버림
     var now = Date.now();
@@ -189,17 +189,19 @@
     candTime = now;
     if (candCount < NEED_MATCHES) { hint.textContent = '확인 중… 그대로 유지해 주세요'; return; }
     cand = ''; candCount = 0;
-    acceptCode(text);
+    var fmt = '';
+    try { fmt = result.result.format.formatName; } catch (e) {}
+    acceptCode(text, fmt);
   }
 
-  function acceptCode(text) {
+  function acceptCode(text, fmt) {
     if (!scanning) return;
     closeOverlay().then(function () {
       rawCode = text;
       input.value = formatBarcode(text);
-      setStatus('바코드가 인식되었습니다', true);
+      setStatus('바코드가 인식되었습니다' + (fmt ? ' (' + fmt + ')' : ''), true);
       if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
-      document.dispatchEvent(new CustomEvent('barcode-scanned', { detail: { code: text } }));
+      document.dispatchEvent(new CustomEvent('barcode-scanned', { detail: { code: text, format: fmt } }));
     });
   }
 
@@ -222,10 +224,9 @@
     }
 
     try {
-      var F = Html5QrcodeSupportedFormats;
+      // 형식을 제한하지 않아서 지원되는 모든 바코드 형식을 읽습니다.
       scanner = new Html5Qrcode('reader', {
-        formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.ITF, F.QR_CODE],
-        useBarCodeDetectorIfSupported: true,
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
         verbose: false
       });
     } catch (e) {
