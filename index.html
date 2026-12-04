@@ -1,340 +1,164 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>바코드 스캐너 → 구글 시트 A1</title>
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-  <style>
-    * {
-      box-sizing: border-box;
-    }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      max-width: 480px;
-      margin: 20px auto;
-      padding: 0 16px;
-      background: #fafafa;
-    }
-    body.modal-open {
-      overflow: hidden;
-      height: 100dvh;
-    }
-    h2 {
-      font-size: 20px;
-      margin-bottom: 14px;
-    }
-    .box {
-      border: 1.5px solid #dadce0;
-      border-radius: 10px;
-      padding: 14px;
-      margin-bottom: 12px;
-      background: #fff;
-    }
-    .a1-box {
-      border: 2px solid #1a73e8;
-      background: #f0f6ff;
-    }
-    label {
-      display: block;
-      font-size: 13px;
-      font-weight: 700;
-      margin-bottom: 6px;
-      color: #333;
-    }
-    input[type="text"], input[type="url"] {
-      width: 100%;
-      padding: 12px;
-      font-size: 15px;
-      border: 1.5px solid #ccc;
-      border-radius: 8px;
-      background: #fff;
-    }
-    #cellA1 {
-      font-size: 20px;
-      font-weight: 700;
-      border-color: #8ab4f8;
-    }
-    .controls {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-    button {
-      padding: 14px 16px;
-      font-size: 16px;
-      font-weight: 600;
-      cursor: pointer;
-      border: 1px solid #ccc;
-      border-radius: 8px;
-      background: #fff;
-    }
-    button.primary {
-      flex: 1;
-      background: #1a73e8;
-      color: #fff;
-      border-color: #1a73e8;
-    }
-    .status {
-      font-size: 14px;
-      color: #333;
-      background: #fff;
-      border: 1px solid #e0e0e0;
-      border-radius: 8px;
-      padding: 10px 12px;
-      line-height: 1.4;
-    }
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>바코드 스캔</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root {
+    --bg: #f3f2ee; --surface: #ffffff; --ink: #16202a; --muted: #66707a;
+    --line: #d9d7cf; --accent: #1f4fd8; --accent-ink: #ffffff; --ok: #1d7a46;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #12161b; --surface: #1b2128; --ink: #eef1f4; --muted: #98a2ad;
+      --line: #2c353f; --accent: #6f93ff; --accent-ink: #0c1220; --ok: #5ccf92; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font-family: "Pretendard", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+  }
+  main { max-width: 480px; margin: 0 auto; padding: 28px 20px 40px; display: flex; flex-direction: column; gap: 20px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
+  .scan-btn {
+    width: 100%; padding: 22px 16px; border: 0; border-radius: 14px;
+    background: var(--accent); color: var(--accent-ink);
+    font: inherit; font-size: 20px; font-weight: 700; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+  }
+  .scan-btn:active { transform: scale(0.99); }
+  .scan-btn:focus-visible, .field input:focus-visible, .ghost:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .field { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .field input {
+    width: 100%; border: 0; background: transparent; color: var(--ink);
+    font: inherit; font-size: 26px; font-weight: 600; letter-spacing: 0.06em;
+    font-variant-numeric: tabular-nums; padding: 4px 0;
+  }
+  .field input::placeholder { color: var(--line); }
+  .row { display: flex; gap: 10px; }
+  .ghost {
+    flex: 1; padding: 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: transparent; color: var(--ink); font: inherit; font-size: 15px; cursor: pointer;
+  }
+  .status { min-height: 20px; font-size: 14px; color: var(--muted); }
+  .status.ok { color: var(--ok); }
 
-    /* 전체 화면 카메라 오버레이 (스크롤 없이 100% 고정) */
-    #scannerModal {
-      display: none;
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100vw;
-      height: 100dvh;
-      z-index: 99999;
-      background: #000;
-    }
-    #scannerModal.open {
-      display: block;
-    }
-    #reader {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      background: #000;
-    }
-    /* html5-qrcode 내부 video가 전체 화면을 꽉 채우도록 강제 */
-    #reader video {
-      width: 100% !important;
-      height: 100% !important;
-      object-fit: cover !important;
-    }
-    .modal-top-bar {
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      z-index: 100000;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 16px;
-      background: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), transparent);
-      color: #fff;
-    }
-    .modal-title {
-      font-size: 16px;
-      font-weight: 700;
-    }
-    #closeModalBtn {
-      background: rgba(0, 0, 0, 0.65);
-      color: #fff;
-      border: 1px solid rgba(255, 255, 255, 0.5);
-      padding: 8px 14px;
-      font-size: 14px;
-      border-radius: 8px;
-    }
-    .modal-bottom-bar {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      z-index: 100000;
-      text-align: center;
-      padding: 18px 16px 26px;
-      background: linear-gradient(to top, rgba(0, 0, 0, 0.78), transparent);
-      color: #fff;
-      font-size: 14px;
-    }
-  </style>
+  #overlay { position: fixed; inset: 0; background: #000; z-index: 10; display: none; flex-direction: column; }
+  #overlay.open { display: flex; }
+  #overlay header {
+    color: #fff; padding: calc(env(safe-area-inset-top, 0px) + 14px) 18px 14px;
+    display: flex; justify-content: space-between; align-items: center; font-size: 16px;
+  }
+  #overlay .close { background: rgba(255,255,255,0.16); color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font: inherit; font-size: 15px; cursor: pointer; }
+  #reader { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  #reader video { width: 100% !important; height: auto !important; }
+  #overlay .hint { color: #cfd5db; text-align: center; padding: 14px 18px calc(env(safe-area-inset-bottom, 0px) + 22px); font-size: 14px; }
+  #errmsg { color: #ffb4a8; padding: 0 20px; text-align: center; }
+</style>
 </head>
 <body>
-  <h2>바코드 스캐너 (시트 A1 연동)</h2>
+<main>
+  <h1>바코드 스캔</h1>
 
-  <div class="box">
-    <label for="gasUrl">Apps Script 웹앱 URL (/exec)</label>
-    <input
-      id="gasUrl"
-      type="url"
-      placeholder="https://script.google.com/macros/s/.../exec"
-      autocomplete="off"
-    />
+  <button class="scan-btn" id="scanBtn" type="button">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8v8M12 8v8M16 8v8"/>
+    </svg>
+    바코드 스캔
+  </button>
+
+  <div class="field">
+    <label for="barcode">인식된 바코드</label>
+    <input id="barcode" type="text" inputmode="numeric" autocomplete="off" placeholder="스캔하면 여기에 입력됩니다">
   </div>
 
-  <div class="box a1-box">
-    <label for="cellA1">인식된 바코드 (시트 A1 전송값)</label>
-    <input id="cellA1" type="text" placeholder="스캔 버튼을 눌러 바코드를 인식하세요" autocomplete="off" />
+  <div class="row">
+    <button class="ghost" id="clearBtn" type="button">지우기</button>
+    <button class="ghost" id="copyBtn" type="button">복사</button>
   </div>
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+</main>
 
-  <div class="controls">
-    <button id="openScannerBtn" class="primary" type="button">📷 바코드 스캔</button>
-    <button id="sendBtn" type="button">수동 전송</button>
-  </div>
+<div id="overlay" role="dialog" aria-modal="true" aria-label="바코드 스캔 카메라">
+  <header>
+    <span>바코드를 화면에 맞춰주세요</span>
+    <button class="close" id="closeBtn" type="button">닫기</button>
+  </header>
+  <div id="reader"></div>
+  <div class="hint" id="hint">인식되면 카메라가 자동으로 꺼집니다</div>
+</div>
 
-  <div id="statusText" class="status">대기 중</div>
+<script>
+  var scanner = null;
+  var scanning = false;
+  var overlay = document.getElementById('overlay');
+  var input = document.getElementById('barcode');
+  var statusEl = document.getElementById('status');
+  var hint = document.getElementById('hint');
 
-  <!-- 화면 전체를 꽉 채우는 카메라 모달 -->
-  <div id="scannerModal" aria-hidden="true">
-    <div class="modal-top-bar">
-      <span class="modal-title">바코드를 사각형 안에 비추세요</span>
-      <button id="closeModalBtn" type="button">닫기 ✕</button>
-    </div>
+  function setStatus(msg, ok) {
+    statusEl.textContent = msg || '';
+    statusEl.className = 'status' + (ok ? ' ok' : '');
+  }
 
-    <div id="reader"></div>
+  function stopCamera() {
+    if (!scanner || !scanning) return Promise.resolve();
+    scanning = false;
+    return scanner.stop().then(function () { scanner.clear(); }).catch(function () {});
+  }
 
-    <div class="modal-bottom-bar">
-      바코드가 인식되면 카메라가 자동으로 닫히고 입력됩니다.
-    </div>
-  </div>
+  function closeOverlay() {
+    return stopCamera().then(function () { overlay.classList.remove('open'); });
+  }
 
-  <script>
-    const STORAGE_KEY = "gas_barcode_exec_url";
-    const gasUrlEl = document.getElementById("gasUrl");
-    const cellA1El = document.getElementById("cellA1");
-    const statusEl = document.getElementById("statusText");
-    const openScannerBtn = document.getElementById("openScannerBtn");
-    const closeModalBtn = document.getElementById("closeModalBtn");
-    const sendBtn = document.getElementById("sendBtn");
-    const scannerModal = document.getElementById("scannerModal");
-
-    let html5QrCode = null;
-    let isScanning = false;
-    let isHandlingResult = false;
-
-    const savedUrl = localStorage.getItem(STORAGE_KEY);
-    if (savedUrl) gasUrlEl.value = savedUrl;
-
-    gasUrlEl.addEventListener("change", () => {
-      localStorage.setItem(STORAGE_KEY, gasUrlEl.value.trim());
+  function onDecoded(text) {
+    if (!scanning) return;
+    closeOverlay().then(function () {
+      input.value = text;
+      setStatus('바코드가 인식되었습니다', true);
+      if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
+      document.dispatchEvent(new CustomEvent('barcode-scanned', { detail: { code: text } }));
     });
+  }
 
-    function beep() {
-      try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        osc.type = "sine";
-        osc.frequency.value = 1046.5;
-        osc.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.12);
-      } catch (_) {}
-    }
-
-    async function sendToSheetA1(code) {
-      const baseUrl = gasUrlEl.value.trim();
-      if (!baseUrl) {
-        statusEl.textContent = "인식됨(" + code + ") — Apps Script 웹앱 URL을 먼저 입력하세요.";
-        return;
-      }
-
-      localStorage.setItem(STORAGE_KEY, baseUrl);
-      const separator = baseUrl.includes("?") ? "&" : "?";
-      const requestUrl = baseUrl + separator + "barcode=" + encodeURIComponent(code) + "&t=" + Date.now();
-
-      statusEl.textContent = "시트 A1 전송 중: " + code + " ...";
-
-      try {
-        await fetch(requestUrl, {
-          method: "GET",
-          mode: "no-cors",
-          cache: "no-store"
-        });
-        statusEl.textContent = "시트 A1 입력 완료: " + code;
-      } catch (err) {
-        statusEl.textContent = "전송 실패: " + err;
-      }
-    }
-
-    async function closeAndStopScanner() {
-      document.body.classList.remove("modal-open");
-      scannerModal.classList.remove("open");
-      scannerModal.setAttribute("aria-hidden", "true");
-
-      if (html5QrCode && isScanning) {
-        try {
-          await html5QrCode.stop();
-        } catch (_) {}
-        try {
-          html5QrCode.clear();
-        } catch (_) {}
-      }
-      isScanning = false;
-      openScannerBtn.disabled = false;
-    }
-
-    async function openAndStartScanner() {
-      if (isScanning) return;
-
-      isHandlingResult = false;
-      openScannerBtn.disabled = true;
-      window.scrollTo(0, 0);
-      document.body.classList.add("modal-open");
-      scannerModal.classList.add("open");
-      scannerModal.setAttribute("aria-hidden", "false");
-      statusEl.textContent = "카메라 실행 중...";
-
-      if (!html5QrCode) {
-        html5QrCode = new Html5Qrcode("reader");
-      }
-
-      const config = {
-        fps: 15,
-        qrbox: (viewfinderWidth, viewfinderHeight) => {
-          const w = Math.min(Math.floor(viewfinderWidth * 0.8), 320);
-          const h = Math.min(Math.floor(viewfinderHeight * 0.25), 160);
-          return { width: w, height: h };
-        },
-        formatsToSupport: [
-          Html5QrcodeSupportedFormats.EAN_13,
-          Html5QrcodeSupportedFormats.EAN_8,
-          Html5QrcodeSupportedFormats.UPC_A,
-          Html5QrcodeSupportedFormats.UPC_E,
-          Html5QrcodeSupportedFormats.CODE_128,
-          Html5QrcodeSupportedFormats.CODE_39,
-          Html5QrcodeSupportedFormats.ITF,
-          Html5QrcodeSupportedFormats.QR_CODE
-        ]
-      };
-
-      try {
-        await html5QrCode.start(
-          { facingMode: "environment" },
-          config,
-          async (decodedText) => {
-            if (isHandlingResult) return;
-            isHandlingResult = true;
-
-            beep();
-            if (navigator.vibrate) navigator.vibrate(80);
-
-            await closeAndStopScanner();
-
-            cellA1El.value = decodedText;
-            cellA1El.focus();
-            sendToSheetA1(decodedText);
-          },
-          () => {}
-        );
-        isScanning = true;
-      } catch (err) {
-        await closeAndStopScanner();
-        statusEl.textContent = "카메라 시작 실패: " + err;
-      }
-    }
-
-    openScannerBtn.addEventListener("click", openAndStartScanner);
-    closeModalBtn.addEventListener("click", async () => {
-      await closeAndStopScanner();
-      statusEl.textContent = "스캔 취소됨";
+  function openScanner() {
+    setStatus('');
+    hint.id = 'hint';
+    hint.textContent = '인식되면 카메라가 자동으로 꺼집니다';
+    overlay.classList.add('open');
+    var F = Html5QrcodeSupportedFormats;
+    scanner = new Html5Qrcode('reader', {
+      formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.ITF, F.QR_CODE],
+      useBarCodeDetectorIfSupported: true,
+      verbose: false
     });
-
-    sendBtn.addEventListener("click", () => {
-      const manualCode = cellA1El.value.trim();
-      if (manualCode) sendToSheetA1(manualCode);
+    scanning = true;
+    scanner.start(
+      { facingMode: 'environment' },
+      { fps: 12, qrbox: function (w, h) { var s = Math.min(w, h); return { width: Math.floor(s * 0.85), height: Math.floor(s * 0.5) }; } },
+      onDecoded,
+      function () {}
+    ).catch(function (err) {
+      scanning = false;
+      hint.innerHTML = '<div id="errmsg">카메라를 켤 수 없습니다. 브라우저의 카메라 권한을 허용했는지, 주소가 https인지 확인해 주세요.</div>';
     });
-  </script>
+  }
+
+  document.getElementById('scanBtn').addEventListener('click', openScanner);
+  document.getElementById('closeBtn').addEventListener('click', closeOverlay);
+  document.getElementById('clearBtn').addEventListener('click', function () { input.value = ''; setStatus(''); input.focus(); });
+  document.getElementById('copyBtn').addEventListener('click', function () {
+    if (!input.value) { setStatus('복사할 바코드가 없습니다'); return; }
+    navigator.clipboard.writeText(input.value).then(
+      function () { setStatus('복사했습니다', true); },
+      function () { setStatus('복사에 실패했습니다'); }
+    );
+  });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) closeOverlay(); });
+</script>
 </body>
 </html>
