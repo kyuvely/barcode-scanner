@@ -55,8 +55,15 @@
   .item-info { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .p-name { font-size: 16px; font-weight: 600; word-break: break-word; }
   .p-code {
-    font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
-    padding: 4px 8px; border-radius: 8px; background: var(--code-bg); color: var(--code-ink);
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    font-variant-numeric: tabular-nums;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: var(--code-bg);
+    color: var(--code-ink);
+    line-height: 1.25;
   }
   .plist li.dup-highlight .p-code {
     background: var(--warn-border); color: #ffffff;
@@ -146,7 +153,27 @@
   #hintMain[data-state="read"] { color: #ffffff; }
   #hintMain[data-state="ok"] { color: #8fe3b0; }
   #hintMain[data-state="warn"] { color: #ffd479; font-weight: 700; font-size: 17px; }
-  #hintSub { color: #8a939c; font-size: 12px; margin-top: 6px; }
+  #photoBtn {
+    display: none;
+    margin: 12px auto 0;
+    padding: 13px 20px;
+    border-radius: 12px;
+    border: 0;
+    background: #ffd479;
+    color: #16202a;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 800;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  #photoBtn.show {
+    display: inline-flex;
+  }
+  #photoBtn:active { transform: scale(0.98); }
+  #hintSub { color: #8a939c; font-size: 12px; margin-top: 8px; }
   #errmsg { color: #ffb4a8; padding: 0 20px; text-align: center; line-height: 1.5; }
 </style>
 </head>
@@ -186,9 +213,14 @@
   <div id="reader"></div>
   <div class="hint">
     <div id="hintMain" role="status" aria-live="polite">바코드를 화면에 비춰주세요</div>
+    <button id="photoBtn" type="button">📷 사진 촬영으로 인식</button>
     <div id="hintSub"></div>
   </div>
 </div>
+
+<!-- 사진 촬영 폴백용 숨김 input + file 전용 임시 컨테이너 -->
+<input id="photoInput" type="file" accept="image/*" capture="environment" style="display:none">
+<div id="fileReader" style="display:none"></div>
 
 <script>
   var scanner = null;
@@ -199,6 +231,8 @@
   var statusEl = document.getElementById('status');
   var hint = document.getElementById('hintMain');
   var hintSub = document.getElementById('hintSub');
+  var photoBtn = document.getElementById('photoBtn');
+  var photoInput = document.getElementById('photoInput');
   var plist = document.getElementById('plist');
   var sendAllBtn = document.getElementById('sendAllBtn');
 
@@ -213,19 +247,30 @@
   var loadFailed = false;
   var allowLeave = false;
 
+  // 1D 상품 바코드만 허용 (QR 코드 등 2D 코드 제외)
+  var ALLOWED_1D_FORMATS = [
+    Html5QrcodeSupportedFormats.EAN_13,
+    Html5QrcodeSupportedFormats.EAN_8,
+    Html5QrcodeSupportedFormats.UPC_A,
+    Html5QrcodeSupportedFormats.UPC_E,
+    Html5QrcodeSupportedFormats.CODE_128,
+    Html5QrcodeSupportedFormats.CODE_39,
+    Html5QrcodeSupportedFormats.CODE_93,
+    Html5QrcodeSupportedFormats.CODABAR,
+    Html5QrcodeSupportedFormats.ITF
+  ];
+
   // ===== 새로고침 / 뒤로가기 확인 경고 =====
   function hasUnsavedWork() {
     return scanning || items.some(function (it) { return !!it.barcode || !!it.isManual; });
   }
 
-  // 1. 브라우저 새로고침 / 탭 닫기 시 선택 경고창 표시
   window.addEventListener('beforeunload', function (e) {
     if (allowLeave || !hasUnsavedWork()) return;
     e.preventDefault();
     e.returnValue = '';
   });
 
-  // 2. 키보드 새로고침(F5, Ctrl+R, Cmd+R) 시 확인 후 실행 여부 결정
   window.addEventListener('keydown', function (e) {
     var isF5 = (e.key === 'F5' || e.keyCode === 116);
     var isReloadShortcut = ((e.ctrlKey || e.metaKey) && (e.key === 'r' || e.key === 'R'));
@@ -238,7 +283,6 @@
     }
   });
 
-  // 3. 뒤로가기 시 선택 경고창 표시 후 이동 여부 결정
   (function initBackGuard() {
     try {
       history.pushState({ guard: true }, '', location.href);
@@ -265,11 +309,25 @@
     } catch (e) {}
   })();
 
-  function formatBarcode(code) {
-    var out = code.slice(0, 1);
-    if (code.length > 1) out += ' ' + code.slice(1, 7);
-    if (code.length > 7) out += ' ' + code.slice(7);
-    return out;
+  // ===== 국제 표준 바코드 띄어쓰기 포맷 =====
+  // - EAN-13 (13자리 숫자): 1 123456 123456
+  // - UPC-A (12자리 숫자): 1 12345 12345 1
+  // - EAN-8 / UPC-E (8자리 숫자): 1234 1234
+  // - 그 외 형식 없는 코드(CODE-128, CODE-39 등): 띄어쓰기 없이 그대로 표시
+  function formatBarcode(code, fmt) {
+    var raw = String(code || '').trim();
+    var upperFmt = String(fmt || '').toUpperCase();
+
+    if (/^\d{13}$/.test(raw) && (!upperFmt || upperFmt.indexOf('EAN_13') !== -1 || upperFmt.indexOf('EAN-13') !== -1)) {
+      return raw.slice(0, 1) + ' ' + raw.slice(1, 7) + ' ' + raw.slice(7, 13);
+    }
+    if (/^\d{12}$/.test(raw) && (!upperFmt || upperFmt.indexOf('UPC_A') !== -1 || upperFmt.indexOf('UPC-A') !== -1)) {
+      return raw.slice(0, 1) + ' ' + raw.slice(1, 6) + ' ' + raw.slice(6, 11) + ' ' + raw.slice(11, 12);
+    }
+    if (/^\d{8}$/.test(raw) && (!upperFmt || upperFmt.indexOf('EAN_8') !== -1 || upperFmt.indexOf('EAN-8') !== -1 || upperFmt.indexOf('UPC_E') !== -1 || upperFmt.indexOf('UPC-E') !== -1)) {
+      return raw.slice(0, 4) + ' ' + raw.slice(4, 8);
+    }
+    return raw;
   }
 
   function setStatus(msg, type) {
@@ -280,6 +338,7 @@
   function setHint(text, state) {
     if (hint.textContent !== text) hint.textContent = text;
     hint.setAttribute('data-state', state || '');
+    photoBtn.classList.toggle('show', state === 'warn');
   }
 
   function stopCamera() {
@@ -290,10 +349,26 @@
   }
 
   function closeOverlay() {
+    photoBtn.classList.remove('show');
     return stopCamera().then(function () {
       overlay.classList.remove('open');
       activeIndex = -1;
     });
+  }
+
+  // ===== QR코드 여부 판별 =====
+  function isQrOr2DFormat(result, text) {
+    var fmtName = '';
+    try {
+      fmtName = String(result.result.format.formatName || '').toUpperCase();
+    } catch (e) {}
+    if (fmtName.indexOf('QR') !== -1 || fmtName.indexOf('DATA_MATRIX') !== -1 || fmtName.indexOf('AZTEC') !== -1 || fmtName.indexOf('PDF_417') !== -1) {
+      return true;
+    }
+    if (/^https?:\/\//i.test(String(text || '').trim())) {
+      return true;
+    }
+    return false;
   }
 
   // ===== 인식률 향상 =====
@@ -313,6 +388,16 @@
 
   function onDecoded(text, result) {
     if (!scanning) return;
+
+    // QR코드 등 2D 코드가 인식된 경우 성공 처리하지 않고 바코드가 아닌 것으로 안내 후 계속 스캔
+    if (isQrOr2DFormat(result, text)) {
+      lastDecode = Date.now();
+      cand = '';
+      candCount = 0;
+      setHint('QR코드입니다. 일반 상품 바코드를 비춰주세요', 'close');
+      return;
+    }
+
     if (!checkDigitOk(text)) return;
     var now = Date.now();
     lastDecode = now;
@@ -341,46 +426,101 @@
     }
   }
 
+  function applyScannedResult(targetIdx, text, fmt) {
+    if (targetIdx < 0 || !items[targetIdx]) return;
+
+    var existingName = '';
+    for (var i = 0; i < items.length; i++) {
+      if (i !== targetIdx && items[i].barcode && items[i].barcode === text) {
+        existingName = items[i].name;
+        break;
+      }
+    }
+
+    items[targetIdx].barcode = text;
+    items[targetIdx].format = fmt || '';
+    recomputeDuplicates();
+    if (existingName) {
+      items[targetIdx].dupWith = existingName;
+    }
+
+    renderList();
+
+    if (existingName) {
+      setStatus('이미 등록된 바코드 : ' + existingName, 'warn');
+      if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (e) {} }
+    } else {
+      setStatus('[' + items[targetIdx].name + '] 바코드 입력됨: ' + formatBarcode(text, fmt) + (fmt ? ' (' + fmt + ')' : ''), 'ok');
+      if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
+    }
+
+    document.dispatchEvent(new CustomEvent('barcode-scanned', {
+      detail: { index: targetIdx, code: text, format: fmt, duplicateWith: existingName }
+    }));
+  }
+
   function acceptCode(text, fmt) {
     if (!scanning) return;
     var targetIdx = activeIndex;
     closeOverlay().then(function () {
-      if (targetIdx < 0 || !items[targetIdx]) return;
-
-      var existingName = '';
-      for (var i = 0; i < items.length; i++) {
-        if (i !== targetIdx && items[i].barcode && items[i].barcode === text) {
-          existingName = items[i].name;
-          break;
-        }
-      }
-
-      items[targetIdx].barcode = text;
-      recomputeDuplicates();
-      if (existingName) {
-        items[targetIdx].dupWith = existingName;
-      }
-
-      renderList();
-
-      if (existingName) {
-        setStatus('이미 등록된 바코드 : ' + existingName, 'warn');
-        if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (e) {} }
-      } else {
-        setStatus('[' + items[targetIdx].name + '] 바코드 입력됨: ' + formatBarcode(text) + (fmt ? ' (' + fmt + ')' : ''), 'ok');
-        if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
-      }
-
-      document.dispatchEvent(new CustomEvent('barcode-scanned', {
-        detail: { index: targetIdx, code: text, format: fmt, duplicateWith: existingName }
-      }));
+      applyScannedResult(targetIdx, text, fmt);
     });
   }
 
   function showCamError(msg) {
     hint.removeAttribute('data-state');
     hint.innerHTML = '<div id="errmsg">' + msg + '</div>';
+    photoBtn.classList.add('show');
   }
+
+  // ===== 사진 촬영으로 바코드 인식 =====
+  photoBtn.addEventListener('click', function () {
+    photoInput.value = '';
+    photoInput.click();
+  });
+
+  photoInput.addEventListener('change', function () {
+    var file = photoInput.files && photoInput.files[0];
+    if (!file) return;
+    var targetIdx = activeIndex;
+
+    setHint('사진에서 바코드를 분석하는 중…', 'read');
+    photoBtn.classList.remove('show');
+
+    var fileScanner;
+    try {
+      fileScanner = new Html5Qrcode('fileReader', {
+        formatsToSupport: ALLOWED_1D_FORMATS,
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        verbose: false
+      });
+    } catch (e) {
+      setHint('사진 분석기를 준비하지 못했습니다.
+다시 촬영해 주세요', 'warn');
+      return;
+    }
+
+    fileScanner.scanFileV2(file, false)
+      .then(function (decodedResult) {
+        try { fileScanner.clear(); } catch (e) {}
+        var decodedText = decodedResult && decodedResult.decodedText ? decodedResult.decodedText : '';
+        if (!decodedText || isQrOr2DFormat(decodedResult, decodedText)) {
+          setHint('QR코드이거나 상품 바코드가 아닙니다.
+바코드 부분을 다시 촬영해 주세요', 'warn');
+          return;
+        }
+        var fmt = '';
+        try { fmt = decodedResult.result.format.formatName; } catch (e) {}
+        closeOverlay().then(function () {
+          applyScannedResult(targetIdx, decodedText, fmt);
+        });
+      })
+      .catch(function () {
+        try { fileScanner.clear(); } catch (e) {}
+        setHint('사진에서 바코드를 찾지 못했습니다.
+바코드가 선명하게 나오도록 다시 촬영해 주세요', 'warn');
+      });
+  });
 
   // ===== 줄무늬 분석 안내 =====
   var EDGE_MIN = 10;
@@ -473,7 +613,8 @@
     } else if (dur < HELP_AFTER_MS) {
       setHint('바코드를 읽는 중… 초점을 맞추고 있어요', 'read');
     } else {
-      setHint('인식이 어려운 바코드예요.\n사진으로 찍어서 읽어주세요', 'warn');
+      setHint('인식이 어려운 바코드예요.
+사진으로 찍어서 읽어주세요', 'warn');
     }
   }
 
@@ -508,6 +649,7 @@
 
     try {
       scanner = new Html5Qrcode('reader', {
+        formatsToSupport: ALLOWED_1D_FORMATS,
         experimentalFeatures: { useBarCodeDetectorIfSupported: true },
         verbose: false
       });
@@ -529,7 +671,7 @@
       })
       .then(function () {
         setHint('바코드를 화면에 비춰주세요', '');
-        hintSub.textContent = HAS_NATIVE ? '인식 엔진: 기기 내장' : '인식 엔진: 기본(ZXing)';
+        hintSub.textContent = HAS_NATIVE ? '인식 엔진: 기기 내장 (상품 바코드 전용)' : '인식 엔진: 기본(ZXing · 상품 바코드 전용)';
         try { scanner.applyVideoConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function () {}); } catch (e) {}
         startAnalyze();
       })
@@ -616,7 +758,7 @@
       if (item.barcode) {
         var codeSpan = document.createElement('span');
         codeSpan.className = 'p-code';
-        codeSpan.textContent = item.barcode;
+        codeSpan.textContent = formatBarcode(item.barcode, item.format);
         info.appendChild(codeSpan);
       }
 
@@ -646,9 +788,9 @@
         sendBtn.textContent = '바로전송';
         sendBtn.onclick = function () {
           document.dispatchEvent(new CustomEvent('product-submit', {
-            detail: { index: idx, barcode: item.barcode, name: item.name, duplicateWith: item.dupWith || '' }
+            detail: { index: idx, barcode: item.barcode, format: item.format || '', name: item.name, duplicateWith: item.dupWith || '' }
           }));
-          setStatus('바로전송: ' + item.name + ' / ' + formatBarcode(item.barcode) + ' (시트 저장 연결 대기)', 'ok');
+          setStatus('바로전송: ' + item.name + ' / ' + formatBarcode(item.barcode, item.format) + ' (시트 저장 연결 대기)', 'ok');
         };
         actions.appendChild(sendBtn);
       }
@@ -667,7 +809,7 @@
     renderList();
     loadProducts()
       .then(function (list) {
-        items = list.map(function (name) { return { name: name, barcode: '', dupWith: '', isManual: false }; });
+        items = list.map(function (name) { return { name: name, barcode: '', format: '', dupWith: '', isManual: false }; });
       })
       .catch(function () {
         loadFailed = true;
@@ -696,7 +838,7 @@
       newProductInput.focus();
       return;
     }
-    items.push({ name: val, barcode: '', dupWith: '', isManual: true });
+    items.push({ name: val, barcode: '', format: '', dupWith: '', isManual: true });
     newProductInput.value = '';
     addBox.classList.remove('open');
     renderList();
@@ -714,7 +856,7 @@
   // ===== 하단 [전체전송] =====
   sendAllBtn.addEventListener('click', function () {
     var readyItems = items
-      .map(function (it, idx) { return { index: idx, name: it.name, barcode: it.barcode, duplicateWith: it.dupWith || '' }; })
+      .map(function (it, idx) { return { index: idx, name: it.name, barcode: it.barcode, format: it.format || '', duplicateWith: it.dupWith || '' }; })
       .filter(function (it) { return !!it.barcode; });
     if (!readyItems.length) return;
 
