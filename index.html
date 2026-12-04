@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+html_content = """<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
@@ -19,11 +19,15 @@
       --warn-bg: #3b1219; --warn-border: #fb7185; --warn-ink: #fda4af; }
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; }
+  html, body {
+    margin: 0;
+    overscroll-behavior-y: contain; /* 모바일 당겨서 새로고침 방지 */
+  }
   body {
     background: var(--bg); color: var(--ink);
     font-family: "Pretendard", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
     padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+    overscroll-behavior-y: contain;
   }
   main { max-width: 520px; margin: 0 auto; padding: 24px 16px 44px; display: flex; flex-direction: column; gap: 14px; }
   header.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -59,7 +63,9 @@
   }
   .dup-badge {
     font-size: 12px; font-weight: 700; color: var(--warn-ink);
-    padding: 3px 7px; border-radius: 6px; border: 1px solid var(--warn-border);
+    padding: 3px 8px; border-radius: 6px; border: 1px solid var(--warn-border);
+    background: rgba(244, 63, 94, 0.08);
+    line-height: 1.3;
   }
   .item-actions { flex: none; display: flex; align-items: center; gap: 6px; }
   .btn-scan {
@@ -182,7 +188,6 @@
   var scanner = null;
   var scanning = false;
   var activeIndex = -1;
-  var duplicateIndex = -1;
   var overlay = document.getElementById('overlay');
   var scanTargetLabel = document.getElementById('scanTargetLabel');
   var statusEl = document.getElementById('status');
@@ -197,9 +202,48 @@
   var confirmAddBtn = document.getElementById('confirmAddBtn');
   var cancelAddBtn = document.getElementById('cancelAddBtn');
 
+  // [{ name: '상품명', barcode: '', dupWith: '' }, ...]
   var items = [];
   var loading = false;
   var loadFailed = false;
+
+  // ===== 실수 새로고침 / 뒤로가기 방지 =====
+  function hasUnsavedWork() {
+    return scanning || items.some(function (it) { return !!it.barcode || !!it.isManual; });
+  }
+
+  // 1. 새로고침 / 탭 닫기 경고
+  window.addEventListener('beforeunload', function (e) {
+    if (!hasUnsavedWork()) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+
+  // 2. F5 / Ctrl+R / Cmd+R 키보드 새로고침 차단
+  window.addEventListener('keydown', function (e) {
+    var isF5 = (e.key === 'F5' || e.keyCode === 116);
+    var isReloadShortcut = ((e.ctrlKey || e.metaKey) && (e.key === 'r' || e.key === 'R'));
+    if ((isF5 || isReloadShortcut) && hasUnsavedWork()) {
+      e.preventDefault();
+      setStatus('작업 중인 내역이 있어 새로고침이 차단되었습니다.', 'warn');
+    }
+  });
+
+  // 3. 브라우저 / 스마트폰 뒤로가기 버튼 방지
+  (function initBackGuard() {
+    try {
+      history.pushState({ guard: true }, '', location.href);
+      window.addEventListener('popstate', function () {
+        history.pushState({ guard: true }, '', location.href);
+        if (scanning) {
+          closeOverlay();
+          setStatus('카메라 스캔을 닫았습니다. (페이지 이탈 방지됨)', 'ok');
+        } else {
+          setStatus('실수로 페이지를 벗어나지 않도록 뒤로가기가 차단되었습니다.', 'warn');
+        }
+      });
+    } catch (e) {}
+  })();
 
   function formatBarcode(code) {
     var out = code.slice(0, 1);
@@ -262,39 +306,57 @@
     acceptCode(text, fmt);
   }
 
+  function recomputeDuplicates() {
+    for (var i = 0; i < items.length; i++) {
+      items[i].dupWith = '';
+    }
+    for (var i = 0; i < items.length; i++) {
+      if (!items[i].barcode) continue;
+      for (var j = 0; j < i; j++) {
+        if (items[j].barcode && items[j].barcode === items[i].barcode) {
+          // 나중에(새로) 시도한 칸에 어느 상품과 중복인지 표시
+          items[i].dupWith = items[j].name;
+          break;
+        }
+      }
+    }
+  }
+
   function acceptCode(text, fmt) {
     if (!scanning) return;
     var targetIdx = activeIndex;
     closeOverlay().then(function () {
-      // 목록 내 다른 항목에 이미 같은 바코드가 스캔되어 있는지 확인
-      var dupIdx = -1;
+      if (targetIdx < 0 || !items[targetIdx]) return;
+
+      // 다른 칸에 이미 같은 바코드가 있는지 확인
+      var existingName = '';
       for (var i = 0; i < items.length; i++) {
         if (i !== targetIdx && items[i].barcode && items[i].barcode === text) {
-          dupIdx = i;
+          existingName = items[i].name;
           break;
         }
       }
 
-      if (dupIdx >= 0) {
-        duplicateIndex = dupIdx;
-        renderList();
-        setStatus('경고: [' + items[dupIdx].name + '] 상품에 이미 등록된 바코드(' + formatBarcode(text) + ')입니다!', 'warn');
-        if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (e) {} }
-        var dupRow = plist.children[dupIdx];
-        if (dupRow && dupRow.scrollIntoView) {
-          dupRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-        return;
+      // 새로 시도한 칸에도 바코드를 입력하고, 중복 여부에 따라 경고 표시
+      items[targetIdx].barcode = text;
+      recomputeDuplicates();
+      if (existingName) {
+        items[targetIdx].dupWith = existingName;
       }
 
-      duplicateIndex = -1;
-      if (targetIdx >= 0 && items[targetIdx]) {
-        items[targetIdx].barcode = text;
-        renderList();
+      renderList();
+
+      if (existingName) {
+        setStatus('경고: [' + existingName + '] 상품에 이미 등록된 바코드(' + formatBarcode(text) + ')입니다!', 'warn');
+        if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (e) {} }
+      } else {
         setStatus('[' + items[targetIdx].name + '] 바코드 입력됨: ' + formatBarcode(text) + (fmt ? ' (' + fmt + ')' : ''), 'ok');
+        if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
       }
-      if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
-      document.dispatchEvent(new CustomEvent('barcode-scanned', { detail: { index: targetIdx, code: text, format: fmt } }));
+
+      document.dispatchEvent(new CustomEvent('barcode-scanned', {
+        detail: { index: targetIdx, code: text, format: fmt, duplicateWith: existingName }
+      }));
     });
   }
 
@@ -394,7 +456,7 @@
     } else if (dur < HELP_AFTER_MS) {
       setHint('바코드를 읽는 중… 초점을 맞추고 있어요', 'read');
     } else {
-      setHint('인식이 어려운 바코드예요.\n사진으로 찍어서 읽어주세요', 'warn');
+      setHint('인식이 어려운 바코드예요.\\n사진으로 찍어서 읽어주세요', 'warn');
     }
   }
 
@@ -522,7 +584,7 @@
     var frag = document.createDocumentFragment();
     items.forEach(function (item, idx) {
       var li = document.createElement('li');
-      if (idx === duplicateIndex) {
+      if (item.dupWith) {
         li.className = 'dup-highlight';
       }
 
@@ -541,10 +603,10 @@
         info.appendChild(codeSpan);
       }
 
-      if (idx === duplicateIndex) {
+      if (item.dupWith) {
         var dupBadge = document.createElement('span');
         dupBadge.className = 'dup-badge';
-        dupBadge.textContent = '이미 등록된 바코드';
+        dupBadge.textContent = '[' + item.dupWith + '] 이미 등록된 바코드';
         info.appendChild(dupBadge);
       }
 
@@ -567,7 +629,7 @@
         sendBtn.textContent = '바로전송';
         sendBtn.onclick = function () {
           document.dispatchEvent(new CustomEvent('product-submit', {
-            detail: { index: idx, barcode: item.barcode, name: item.name }
+            detail: { index: idx, barcode: item.barcode, name: item.name, duplicateWith: item.dupWith || '' }
           }));
           setStatus('바로전송: ' + item.name + ' / ' + formatBarcode(item.barcode) + ' (시트 저장 연결 대기)', 'ok');
         };
@@ -588,7 +650,7 @@
     renderList();
     loadProducts()
       .then(function (list) {
-        items = list.map(function (name) { return { name: name, barcode: '' }; });
+        items = list.map(function (name) { return { name: name, barcode: '', dupWith: '', isManual: false }; });
       })
       .catch(function () {
         loadFailed = true;
@@ -617,7 +679,7 @@
       newProductInput.focus();
       return;
     }
-    items.push({ name: val, barcode: '' });
+    items.push({ name: val, barcode: '', dupWith: '', isManual: true });
     newProductInput.value = '';
     addBox.classList.remove('open');
     renderList();
@@ -635,7 +697,7 @@
   // ===== 하단 [전체전송] =====
   sendAllBtn.addEventListener('click', function () {
     var readyItems = items
-      .map(function (it, idx) { return { index: idx, name: it.name, barcode: it.barcode }; })
+      .map(function (it, idx) { return { index: idx, name: it.name, barcode: it.barcode, duplicateWith: it.dupWith || '' }; })
       .filter(function (it) { return !!it.barcode; });
     if (!readyItems.length) return;
 
@@ -652,3 +714,9 @@
 </script>
 </body>
 </html>
+"""
+
+with open("index-v6.html", "w", encoding="utf-8") as f:
+    f.write(html_content)
+
+print("index-v6.html created successfully")
