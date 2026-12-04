@@ -165,12 +165,14 @@
     return stopCamera().then(function () { overlay.classList.remove('open'); });
   }
 
-  // ===== 인식률 향상: 체크디지트 검증 + 같은 값 연속 확인 =====
-  var NEED_MATCHES = 2;      // 같은 값이 이 횟수만큼 연속으로 읽혀야 확정
-  var MATCH_WINDOW = 1500;   // ms 안에 이어서 읽혀야 함
+  // ===== 인식률 향상: 같은 값 연속 확인 (+ 선택적 체크디지트 검증) =====
+  var USE_CHECKDIGIT = false; // 임의로 만든 번호를 쓰면 false 유지 (표준 바코드만 쓰면 true)
+  var NEED_MATCHES = 2;       // 같은 값이 이 횟수만큼 연속으로 읽혀야 확정
+  var MATCH_WINDOW = 1500;    // ms 안에 이어서 읽혀야 함
   var cand = '', candCount = 0, candTime = 0;
 
   function checkDigitOk(t) {
+    if (!USE_CHECKDIGIT) return true;
     if (!/^\d+$/.test(t)) return true;                 // 숫자 아닌 코드는 검증 생략
     if (t.length !== 13 && t.length !== 12 && t.length !== 8) return true;
     var d = t.split('').map(Number), last = d.pop(), sum = 0;
