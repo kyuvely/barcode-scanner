@@ -35,7 +35,7 @@
   .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
   .field input {
     width: 100%; border: 0; background: transparent; color: var(--ink);
-    font: inherit; font-size: 26px; font-weight: 600; letter-spacing: 0.06em;
+    font: inherit; font-size: 26px; font-weight: 600; letter-spacing: 0.04em; white-space: pre;
     font-variant-numeric: tabular-nums; padding: 4px 0;
   }
   .field input::placeholder { color: var(--line); }
@@ -73,7 +73,7 @@
 
   <div class="field">
     <label for="barcode">인식된 바코드</label>
-    <input id="barcode" type="text" inputmode="numeric" autocomplete="off" placeholder="스캔하면 여기에 입력됩니다">
+    <input id="barcode" type="text" readonly tabindex="-1" placeholder="스캔하면 여기에 입력됩니다">
   </div>
 
   <div class="row">
@@ -85,7 +85,7 @@
 
 <div id="overlay" role="dialog" aria-modal="true" aria-label="바코드 스캔 카메라">
   <header>
-    <span>바코드를 화면에 맞춰주세요</span>
+    <span>화면 어디에든 비춰주세요</span>
     <button class="close" id="closeBtn" type="button">닫기</button>
   </header>
   <div id="reader"></div>
@@ -99,6 +99,15 @@
   var input = document.getElementById('barcode');
   var statusEl = document.getElementById('status');
   var hint = document.getElementById('hint');
+  var rawCode = '';
+
+  // 첫 1자 + 공백 + 다음 6자 + 공백 + 나머지
+  function formatBarcode(code) {
+    var out = code.slice(0, 1);
+    if (code.length > 1) out += ' ' + code.slice(1, 7);
+    if (code.length > 7) out += ' ' + code.slice(7);
+    return out;
+  }
 
   function setStatus(msg, ok) {
     statusEl.textContent = msg || '';
@@ -118,7 +127,8 @@
   function onDecoded(text) {
     if (!scanning) return;
     closeOverlay().then(function () {
-      input.value = text;
+      rawCode = text;
+      input.value = formatBarcode(text);
       setStatus('바코드가 인식되었습니다', true);
       if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
       document.dispatchEvent(new CustomEvent('barcode-scanned', { detail: { code: text } }));
@@ -138,8 +148,8 @@
     });
     scanning = true;
     scanner.start(
-      { facingMode: 'environment' },
-      { fps: 12, qrbox: function (w, h) { var s = Math.min(w, h); return { width: Math.floor(s * 0.85), height: Math.floor(s * 0.5) }; } },
+      { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+      { fps: 15, disableFlip: false },
       onDecoded,
       function () {}
     ).catch(function (err) {
@@ -150,10 +160,10 @@
 
   document.getElementById('scanBtn').addEventListener('click', openScanner);
   document.getElementById('closeBtn').addEventListener('click', closeOverlay);
-  document.getElementById('clearBtn').addEventListener('click', function () { input.value = ''; setStatus(''); input.focus(); });
+  document.getElementById('clearBtn').addEventListener('click', function () { rawCode = ''; input.value = ''; setStatus(''); });
   document.getElementById('copyBtn').addEventListener('click', function () {
-    if (!input.value) { setStatus('복사할 바코드가 없습니다'); return; }
-    navigator.clipboard.writeText(input.value).then(
+    if (!rawCode) { setStatus('복사할 바코드가 없습니다'); return; }
+    navigator.clipboard.writeText(rawCode).then(
       function () { setStatus('복사했습니다', true); },
       function () { setStatus('복사에 실패했습니다'); }
     );
