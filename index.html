@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>바코드 스캔 목록</title>
+<title>바코드 스캔 목록 v18</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <style>
   :root {
@@ -987,14 +987,15 @@
           var cBarcode = r.c && r.c[1];
           var vName = cName && cName.v != null ? String(cName.v).trim() : '';
           var vBarcodeRaw = cBarcode && (cBarcode.v != null || cBarcode.f != null)
-            ? String(cBarcode.v != null ? cBarcode.v : cBarcode.f).trim()
+            ? String(cBarcode.v != null ? cBarcode.v : cBarcode.f)
             : '';
+          var vBarcodeNormalized = vBarcodeRaw.replace(/[\s\u200B-\u200D\uFEFF]/g, '');
           var rowNum = idx + 1;
 
           if (!vName) return;
           if (rowNum === 1 && vName === '상품명') return;
-          // B열에 숫자뿐 아니라 '바코드없음' 등 어떤 값이든 존재하면 목록에서 제외
-          if (vBarcodeRaw !== '') return;
+          // B열에 숫자든 '바코드없음'이든 공백 외 값이 하나라도 있으면 목록에서 제외
+          if (vBarcodeNormalized.length > 0) return;
 
           out.push({
             name: vName,
