@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>바코드 스캔 목록 v20</title>
+<title>바코드 스캔 목록 v21</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <style>
   :root {
@@ -114,14 +114,13 @@
   }
   .item-actions { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
   .btn-scan {
-    padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line);
-    background: var(--bg); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600;
+    padding: 9px 13px; border-radius: 10px; border: 0;
+    background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 13px; font-weight: 700;
     cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
   }
   .btn-scan.rescan {
     background: var(--rescan-bg);
     color: var(--rescan-ink);
-    border-color: var(--rescan-bg);
     font-weight: 700;
   }
   .btn-scan:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -140,16 +139,6 @@
   }
   .btn-nobarcode:disabled { opacity: 0.45; cursor: not-allowed; }
   .btn-nobarcode:not(:disabled):active { transform: scale(0.98); }
-
-  .btn-send {
-    padding: 9px 11px; border-radius: 10px; border: 0;
-    background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 13px; font-weight: 700;
-    cursor: pointer; white-space: nowrap;
-  }
-  .btn-send:disabled {
-    opacity: 0.45; cursor: not-allowed;
-  }
-  .btn-send:not(:disabled):active { transform: scale(0.98); }
 
   .plist .msg { padding: 26px 16px; color: var(--muted); text-align: center; font-size: 15px; display: block; }
   .plist .msg button {
@@ -310,7 +299,6 @@
   var confirmAddBtn = document.getElementById('confirmAddBtn');
   var cancelAddBtn = document.getElementById('cancelAddBtn');
 
-  // [{ name, sheetRow, barcode, format, dupWith, errorMsg, isManual, sent, sentText }, ...]
   var items = [];
   var loading = false;
   var loadFailed = false;
@@ -878,41 +866,6 @@
     setStatus(messages.join('\n\n'), blockedReqDup.length ? 'warn' : 'ok');
   }
 
-  function handleSingleSend(idx) {
-    if (sending) return;
-    var item = items[idx];
-    if (!item || !item.barcode) return;
-
-    if (item.dupWith) {
-      setStatus('이미 스캔된 바코드 : ' + item.dupWith + ' — 중복 바코드는 전송할 수 없습니다.', 'warn');
-      return;
-    }
-
-    var targetItems = [item];
-    var records = [{
-      clientId: '0',
-      name: item.name,
-      barcode: item.barcode,
-      sheetRow: item.sheetRow || 0
-    }];
-
-    sending = true;
-    renderList();
-    setStatus('시트 전송 중: ' + item.name + ' (' + formatBarcode(item.barcode, item.format) + ') …', '');
-
-    sendRecordsToSheet(records)
-      .then(function (res) {
-        applyServerSaveResponse(res, targetItems);
-      })
-      .catch(function (err) {
-        setStatus('전송 실패: ' + (err && err.message ? err.message : err), 'warn');
-      })
-      .then(function () {
-        sending = false;
-        renderList();
-      });
-  }
-
   function handleBulkSend() {
     if (sending) return;
     var targets = [];
@@ -1041,7 +994,6 @@
 
           if (!vName) return;
           if (rowNum === 1 && vName === '상품명') return;
-          // B열에 숫자든 '바코드없음'이든 값이 있으면 목록에서 제외
           if (hasCellValue(cBarcode)) return;
 
           out.push({
@@ -1181,18 +1133,6 @@
         setNoBarcodeForIndex(idx);
       };
       actions.appendChild(noBarcodeBtn);
-
-      if (item.barcode && !item.dupWith) {
-        var sendBtn = document.createElement('button');
-        sendBtn.type = 'button';
-        sendBtn.className = 'btn-send';
-        sendBtn.textContent = item.sent ? '재전송' : '바로전송';
-        sendBtn.disabled = sending;
-        sendBtn.onclick = function () {
-          handleSingleSend(idx);
-        };
-        actions.appendChild(sendBtn);
-      }
 
       li.appendChild(info);
       li.appendChild(actions);
