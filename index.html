@@ -11,23 +11,23 @@
     --line: #d9d7cf; --accent: #1f4fd8; --accent-ink: #ffffff; --ok: #1d7a46;
     --code-bg: #eef2ff; --code-ink: #1e3a8a;
     --warn-bg: #fff1f2; --warn-border: #f43f5e; --warn-ink: #be123c;
+    --rescan-bg: #e11d48; --rescan-ink: #ffffff;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #12161b; --surface: #1b2128; --ink: #eef1f4; --muted: #98a2ad;
       --line: #2c353f; --accent: #6f93ff; --accent-ink: #0c1220; --ok: #5ccf92;
       --code-bg: #23304d; --code-ink: #b8ceff;
-      --warn-bg: #3b1219; --warn-border: #fb7185; --warn-ink: #fda4af; }
+      --warn-bg: #3b1219; --warn-border: #fb7185; --warn-ink: #fda4af;
+      --rescan-bg: #fb7185; --rescan-ink: #1f070c; }
   }
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
-    overscroll-behavior-y: contain; /* 모바일 당겨서 새로고침 방지 */
   }
   body {
     background: var(--bg); color: var(--ink);
     font-family: "Pretendard", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
     padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
-    overscroll-behavior-y: contain;
   }
   main { max-width: 520px; margin: 0 auto; padding: 24px 16px 44px; display: flex; flex-direction: column; gap: 14px; }
   header.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -72,6 +72,12 @@
     padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line);
     background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600;
     cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px;
+  }
+  .btn-scan.rescan {
+    background: var(--rescan-bg);
+    color: var(--rescan-ink);
+    border-color: var(--rescan-bg);
+    font-weight: 700;
   }
   .btn-scan:active { transform: scale(0.98); }
   .btn-send {
@@ -202,44 +208,58 @@
   var confirmAddBtn = document.getElementById('confirmAddBtn');
   var cancelAddBtn = document.getElementById('cancelAddBtn');
 
-  // [{ name: '상품명', barcode: '', dupWith: '' }, ...]
   var items = [];
   var loading = false;
   var loadFailed = false;
+  var allowLeave = false;
 
-  // ===== 실수 새로고침 / 뒤로가기 방지 =====
+  // ===== 새로고침 / 뒤로가기 확인 경고 =====
   function hasUnsavedWork() {
     return scanning || items.some(function (it) { return !!it.barcode || !!it.isManual; });
   }
 
-  // 1. 새로고침 / 탭 닫기 경고
+  // 1. 브라우저 새로고침 / 탭 닫기 시 선택 경고창 표시
   window.addEventListener('beforeunload', function (e) {
-    if (!hasUnsavedWork()) return;
+    if (allowLeave || !hasUnsavedWork()) return;
     e.preventDefault();
     e.returnValue = '';
   });
 
-  // 2. F5 / Ctrl+R / Cmd+R 키보드 새로고침 차단
+  // 2. 키보드 새로고침(F5, Ctrl+R, Cmd+R) 시 확인 후 실행 여부 결정
   window.addEventListener('keydown', function (e) {
     var isF5 = (e.key === 'F5' || e.keyCode === 116);
     var isReloadShortcut = ((e.ctrlKey || e.metaKey) && (e.key === 'r' || e.key === 'R'));
     if ((isF5 || isReloadShortcut) && hasUnsavedWork()) {
       e.preventDefault();
-      setStatus('작업 중인 내역이 있어 새로고침이 차단되었습니다.', 'warn');
+      if (confirm('작업 중인 바코드 내역이 초기화됩니다. 정말 새로고침하시겠습니까?')) {
+        allowLeave = true;
+        location.reload();
+      }
     }
   });
 
-  // 3. 브라우저 / 스마트폰 뒤로가기 버튼 방지
+  // 3. 뒤로가기 시 선택 경고창 표시 후 이동 여부 결정
   (function initBackGuard() {
     try {
       history.pushState({ guard: true }, '', location.href);
       window.addEventListener('popstate', function () {
-        history.pushState({ guard: true }, '', location.href);
+        if (allowLeave) return;
         if (scanning) {
+          history.pushState({ guard: true }, '', location.href);
           closeOverlay();
-          setStatus('카메라 스캔을 닫았습니다. (페이지 이탈 방지됨)', 'ok');
+          setStatus('카메라 스캔을 닫았습니다.', 'ok');
+          return;
+        }
+        if (hasUnsavedWork()) {
+          if (confirm('작업 중인 바코드 내역이 사라질 수 있습니다. 뒤로 이동하시겠습니까?')) {
+            allowLeave = true;
+            history.back();
+          } else {
+            history.pushState({ guard: true }, '', location.href);
+          }
         } else {
-          setStatus('실수로 페이지를 벗어나지 않도록 뒤로가기가 차단되었습니다.', 'warn');
+          allowLeave = true;
+          history.back();
         }
       });
     } catch (e) {}
@@ -314,7 +334,6 @@
       if (!items[i].barcode) continue;
       for (var j = 0; j < i; j++) {
         if (items[j].barcode && items[j].barcode === items[i].barcode) {
-          // 나중에(새로) 시도한 칸에 어느 상품과 중복인지 표시
           items[i].dupWith = items[j].name;
           break;
         }
@@ -328,7 +347,6 @@
     closeOverlay().then(function () {
       if (targetIdx < 0 || !items[targetIdx]) return;
 
-      // 다른 칸에 이미 같은 바코드가 있는지 확인
       var existingName = '';
       for (var i = 0; i < items.length; i++) {
         if (i !== targetIdx && items[i].barcode && items[i].barcode === text) {
@@ -337,7 +355,6 @@
         }
       }
 
-      // 새로 시도한 칸에도 바코드를 입력하고, 중복 여부에 따라 경고 표시
       items[targetIdx].barcode = text;
       recomputeDuplicates();
       if (existingName) {
@@ -347,7 +364,7 @@
       renderList();
 
       if (existingName) {
-        setStatus('경고: [' + existingName + '] 상품에 이미 등록된 바코드(' + formatBarcode(text) + ')입니다!', 'warn');
+        setStatus('이미 등록된 바코드 : ' + existingName, 'warn');
         if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (e) {} }
       } else {
         setStatus('[' + items[targetIdx].name + '] 바코드 입력됨: ' + formatBarcode(text) + (fmt ? ' (' + fmt + ')' : ''), 'ok');
@@ -606,7 +623,7 @@
       if (item.dupWith) {
         var dupBadge = document.createElement('span');
         dupBadge.className = 'dup-badge';
-        dupBadge.textContent = '[' + item.dupWith + '] 이미 등록된 바코드';
+        dupBadge.textContent = '이미 등록된 바코드 : ' + item.dupWith;
         info.appendChild(dupBadge);
       }
 
@@ -615,8 +632,8 @@
 
       var scanBtn = document.createElement('button');
       scanBtn.type = 'button';
-      scanBtn.className = 'btn-scan';
-      scanBtn.textContent = '스캔';
+      scanBtn.className = 'btn-scan' + (item.dupWith ? ' rescan' : '');
+      scanBtn.textContent = item.dupWith ? '다시스캔' : '스캔';
       scanBtn.onclick = function () {
         openScannerForIndex(idx);
       };
