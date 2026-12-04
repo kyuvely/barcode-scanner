@@ -147,15 +147,19 @@
       verbose: false
     });
     scanning = true;
-    scanner.start(
-      { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
-      { fps: 15, disableFlip: false },
-      onDecoded,
-      function () {}
-    ).catch(function (err) {
-      scanning = false;
-      hint.innerHTML = '<div id="errmsg">카메라를 켤 수 없습니다. 브라우저의 카메라 권한을 허용했는지, 주소가 https인지 확인해 주세요.</div>';
+    var cfg = { fps: 15 };
+    var hiRes = Object.assign({}, cfg, {
+      videoConstraints: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
     });
+    // 고해상도로 먼저 시도하고, 실패하면 기본 설정으로 다시 시도
+    scanner.start({ facingMode: 'environment' }, hiRes, onDecoded, function () {})
+      .catch(function () {
+        return scanner.start({ facingMode: 'environment' }, cfg, onDecoded, function () {});
+      })
+      .catch(function (err) {
+        scanning = false;
+        hint.innerHTML = '<div id="errmsg">카메라를 켤 수 없습니다. 브라우저의 카메라 권한을 허용했는지, 주소가 https인지 확인해 주세요.</div>';
+      });
   }
 
   document.getElementById('scanBtn').addEventListener('click', openScanner);
