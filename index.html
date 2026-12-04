@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>바코드 스캔 목록 v23</title>
+<title>바코드 관리 v24</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <style>
   :root {
@@ -33,9 +33,180 @@
     font-family: "Pretendard", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
     padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
   }
+  .view { display: none; }
+  .view.active { display: block; }
   main { max-width: 520px; margin: 0 auto; padding: 24px 16px 44px; display: flex; flex-direction: column; gap: 14px; }
   header.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .top-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
   h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
+  .back-btn {
+    padding: 8px 11px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; font-weight: 700;
+    cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; flex: none;
+  }
+  .back-btn:active { transform: scale(0.98); }
+
+  /* 메인 화면 */
+  .home-wrap {
+    min-height: calc(100vh - 48px);
+    justify-content: center;
+    gap: 18px;
+  }
+  .home-head {
+    text-align: center;
+    margin-bottom: 6px;
+  }
+  .home-head h1 {
+    font-size: 26px;
+    margin-bottom: 6px;
+  }
+  .home-sub {
+    font-size: 14px;
+    color: var(--muted);
+    margin: 0;
+  }
+  .home-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .menu-btn {
+    width: 100%;
+    padding: 24px 20px;
+    border-radius: 18px;
+    font: inherit;
+    font-size: 20px;
+    font-weight: 800;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    letter-spacing: -0.01em;
+  }
+  .menu-btn:active { transform: scale(0.99); }
+  .menu-btn.primary {
+    border: 0;
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+  .menu-btn.secondary {
+    border: 1.5px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+  }
+
+  /* 상품 조회 화면 */
+  .lookup-scan-btn {
+    width: 100%;
+    padding: 18px 16px;
+    border-radius: 14px;
+    border: 0;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font: inherit;
+    font-size: 17px;
+    font-weight: 800;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .lookup-scan-btn:active { transform: scale(0.99); }
+
+  .lookup-input-box {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    border-radius: 14px;
+    padding: 10px;
+  }
+  .lookup-input-box:focus-within {
+    border-color: var(--accent);
+  }
+  .lookup-input-box input {
+    flex: 1;
+    min-width: 0;
+    padding: 11px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg);
+    color: var(--ink);
+    font: inherit;
+    font-size: 17px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .lookup-input-box input::placeholder {
+    font-weight: 400;
+    font-size: 15px;
+  }
+  .lookup-submit-btn {
+    flex: none;
+    padding: 12px 18px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .lookup-submit-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .lookup-submit-btn:not(:disabled):active { transform: scale(0.98); }
+
+  .lookup-result {
+    display: none;
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    border-radius: 16px;
+    padding: 20px 18px;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .lookup-result.open { display: flex; }
+  .lookup-result.found {
+    border-color: var(--ok);
+  }
+  .lookup-result.not-found {
+    border-color: var(--warn-border);
+    background: var(--warn-bg);
+  }
+  .lookup-res-tag {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .lookup-result.found .lookup-res-tag { color: var(--ok); }
+  .lookup-result.not-found .lookup-res-tag { color: var(--warn-ink); }
+  .lookup-res-name {
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--ink);
+    word-break: break-word;
+    line-height: 1.35;
+  }
+  .lookup-res-code {
+    display: inline-block;
+    align-self: flex-start;
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    font-variant-numeric: tabular-nums;
+    padding: 6px 12px;
+    border-radius: 10px;
+    background: var(--code-bg);
+    color: var(--code-ink);
+  }
+  .lookup-res-meta {
+    font-size: 13px;
+    color: var(--muted);
+  }
   .refresh-btn {
     padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line);
     background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; font-weight: 700;
@@ -383,39 +554,102 @@
 </style>
 </head>
 <body>
-<main>
-  <header class="top">
-    <h1>상품 바코드 목록</h1>
-    <button class="refresh-btn" id="refreshBtn" type="button" aria-label="목록 새로고침">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
-        <polyline points="21 3 21 9 15 9"/>
+<!-- 1. 메인 화면 -->
+<section id="viewHome" class="view active" aria-label="메인 화면">
+  <main class="home-wrap">
+    <div class="home-head">
+      <h1>바코드 관리</h1>
+      <p class="home-sub">원하는 작업을 선택해 주세요</p>
+    </div>
+    <div class="home-menu">
+      <button class="menu-btn primary" id="goRegisterBtn" type="button">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <path d="M3 5v14M7 5v14M11 5v14M15 5v14M20 5v14"/>
+        </svg>
+        바코드등록
+      </button>
+      <button class="menu-btn secondary" id="goLookupBtn" type="button">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"/>
+          <path d="M21 21l-4.35-4.35"/>
+        </svg>
+        상품조회
+      </button>
+    </div>
+  </main>
+</section>
+
+<!-- 2. 바코드등록 화면 (기존 목록 스캔 기능) -->
+<section id="viewRegister" class="view" aria-label="바코드 등록">
+  <main>
+    <header class="top">
+      <div class="top-left">
+        <button class="back-btn" id="backFromRegisterBtn" type="button">← 메인</button>
+        <h1>상품 바코드 목록</h1>
+      </div>
+      <button class="refresh-btn" id="refreshBtn" type="button" aria-label="목록 새로고침">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+          <polyline points="21 3 21 9 15 9"/>
+        </svg>
+        새로고침
+      </button>
+    </header>
+
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+
+    <ul class="plist" id="plist"></ul>
+
+    <button class="add-btn" id="openAddBtn" type="button">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+        <path d="M12 5v14M5 12h14"/>
       </svg>
-      새로고침
+      직접등록
     </button>
-  </header>
 
-  <div class="status" id="status" role="status" aria-live="polite"></div>
+    <div class="add-box" id="addBox">
+      <input id="newProductInput" type="text" placeholder="상품명을 입력하세요" autocomplete="off">
+      <button class="confirm-btn" id="confirmAddBtn" type="button">확인</button>
+      <button class="cancel-btn" id="cancelAddBtn" type="button">취소</button>
+    </div>
 
-  <ul class="plist" id="plist"></ul>
+    <button class="send-all-btn" id="sendAllBtn" type="button" disabled>
+      전체전송 (0건)
+    </button>
+  </main>
+</section>
 
-  <button class="add-btn" id="openAddBtn" type="button">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
-      <path d="M12 5v14M5 12h14"/>
-    </svg>
-    직접등록
-  </button>
+<!-- 3. 상품조회 화면 -->
+<section id="viewLookup" class="view" aria-label="상품 조회">
+  <main>
+    <header class="top">
+      <div class="top-left">
+        <button class="back-btn" id="backFromLookupBtn" type="button">← 메인</button>
+        <h1>상품 조회</h1>
+      </div>
+    </header>
 
-  <div class="add-box" id="addBox">
-    <input id="newProductInput" type="text" placeholder="상품명을 입력하세요" autocomplete="off">
-    <button class="confirm-btn" id="confirmAddBtn" type="button">확인</button>
-    <button class="cancel-btn" id="cancelAddBtn" type="button">취소</button>
-  </div>
+    <button class="lookup-scan-btn" id="lookupScanBtn" type="button">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/>
+        <line x1="7" y1="12" x2="17" y2="12"/>
+      </svg>
+      스캔해서 조회
+    </button>
 
-  <button class="send-all-btn" id="sendAllBtn" type="button" disabled>
-    전체전송 (0건)
-  </button>
-</main>
+    <div class="lookup-input-box">
+      <input id="lookupInput" type="text" inputmode="numeric" placeholder="바코드 번호 직접 입력" autocomplete="off">
+      <button class="lookup-submit-btn" id="lookupBtn" type="button">조회</button>
+    </div>
+
+    <div class="lookup-result" id="lookupResult" role="status" aria-live="polite">
+      <div class="lookup-res-tag" id="lookupResTag"></div>
+      <div class="lookup-res-name" id="lookupResName"></div>
+      <div class="lookup-res-code" id="lookupResCode"></div>
+      <div class="lookup-res-meta" id="lookupResMeta"></div>
+    </div>
+  </main>
+</section>
 
 <div id="overlay" role="dialog" aria-modal="true" aria-label="바코드 스캔 카메라">
   <header>
@@ -454,6 +688,28 @@
 <script>
   var GAS_EXEC_URL = 'https://script.google.com/macros/s/AKfycbxVX5Q4e1Jic7sv2zBvQzQOP4db_4XiFkEWzQKPmZNUugiqnU5FF62k1dDiu_JneiHO5g/exec';
   var NO_BARCODE_TEXT = '바코드없음';
+
+  var viewHome = document.getElementById('viewHome');
+  var viewRegister = document.getElementById('viewRegister');
+  var viewLookup = document.getElementById('viewLookup');
+  var goRegisterBtn = document.getElementById('goRegisterBtn');
+  var goLookupBtn = document.getElementById('goLookupBtn');
+  var backFromRegisterBtn = document.getElementById('backFromRegisterBtn');
+  var backFromLookupBtn = document.getElementById('backFromLookupBtn');
+
+  var lookupScanBtn = document.getElementById('lookupScanBtn');
+  var lookupInput = document.getElementById('lookupInput');
+  var lookupBtn = document.getElementById('lookupBtn');
+  var lookupResult = document.getElementById('lookupResult');
+  var lookupResTag = document.getElementById('lookupResTag');
+  var lookupResName = document.getElementById('lookupResName');
+  var lookupResCode = document.getElementById('lookupResCode');
+  var lookupResMeta = document.getElementById('lookupResMeta');
+
+  var currentView = 'home'; // 'home' | 'register' | 'lookup'
+  var registerLoadedOnce = false;
+  var lookingUp = false;
+  var scanMode = 'register'; // 'register' | 'lookup'
 
   var scanner = null;
   var scanning = false;
@@ -543,25 +799,61 @@
     } catch (e) {}
   }
 
+  function showView(viewName, pushHist) {
+    currentView = viewName;
+    viewHome.classList.toggle('active', viewName === 'home');
+    viewRegister.classList.toggle('active', viewName === 'register');
+    viewLookup.classList.toggle('active', viewName === 'lookup');
+
+    if (pushHist) {
+      try {
+        history.pushState({ view: viewName }, '', location.href);
+      } catch (e) {}
+    }
+
+    if (viewName === 'register' && !registerLoadedOnce) {
+      registerLoadedOnce = true;
+      fetchList();
+    }
+  }
+
+  function goHomeFromSubView() {
+    if (currentView === 'register' && hasUnsavedWork()) {
+      if (!confirm('전송되지 않은 바코드 내역이 있습니다. 메인 화면으로 이동하시겠습니까?')) {
+        return;
+      }
+    }
+    showView('home', false);
+  }
+
   (function initBackGuard() {
     try {
-      history.replaceState({ appRoot: true }, '', location.href);
+      history.replaceState({ view: 'home' }, '', location.href);
       window.addEventListener('popstate', function () {
         if (allowLeave) return;
 
         if (scanning || overlay.classList.contains('open')) {
           closeOverlay();
-          setStatus('카메라 스캔을 닫았습니다.', 'ok');
+          if (currentView === 'register') {
+            setStatus('카메라 스캔을 닫았습니다.', 'ok');
+          }
           return;
         }
 
-        if (hasUnsavedWork()) {
-          if (confirm('전송되지 않은 바코드 내역이 사라질 수 있습니다. 뒤로 이동하시겠습니까?')) {
-            allowLeave = true;
-            history.back();
-          } else {
-            history.pushState({ appRoot: true }, '', location.href);
+        if (currentView === 'register') {
+          if (hasUnsavedWork()) {
+            if (!confirm('전송되지 않은 바코드 내역이 있습니다. 메인 화면으로 이동하시겠습니까?')) {
+              history.pushState({ view: 'register' }, '', location.href);
+              return;
+            }
           }
+          showView('home', false);
+          return;
+        }
+
+        if (currentView === 'lookup') {
+          showView('home', false);
+          return;
         }
       });
     } catch (e) {}
@@ -636,7 +928,6 @@
     photoBtnSticky = false;
     struggleTicks = 0;
     photoBtn.classList.remove('show');
-    resetPhotoReviewUI();
     resetPhotoReviewUI();
     return stopCamera().then(function () {
       overlay.classList.remove('open');
@@ -772,11 +1063,21 @@
     }));
   }
 
+  function handleScanOutput(targetIdx, mode, text, fmt) {
+    if (mode === 'lookup') {
+      lookupInput.value = text;
+      performLookup(text, fmt);
+    } else {
+      applyScannedResult(targetIdx, text, fmt);
+    }
+  }
+
   function acceptCode(text, fmt) {
     if (!scanning) return;
     var targetIdx = activeIndex;
+    var mode = scanMode;
     closeOverlay().then(function () {
-      applyScannedResult(targetIdx, text, fmt);
+      handleScanOutput(targetIdx, mode, text, fmt);
     });
   }
 
@@ -799,10 +1100,11 @@
   photoConfirmBtn.addEventListener('click', function () {
     if (!pendingPhotoCode) return;
     var targetIdx = activeIndex;
+    var mode = scanMode;
     var code = pendingPhotoCode;
     var fmt = pendingPhotoFmt;
     closeOverlay().then(function () {
-      applyScannedResult(targetIdx, code, fmt);
+      handleScanOutput(targetIdx, mode, code, fmt);
     });
   });
 
@@ -821,8 +1123,9 @@
       return;
     }
     var targetIdx = activeIndex;
+    var mode = scanMode;
     closeOverlay().then(function () {
-      applyScannedResult(targetIdx, manualVal, '');
+      handleScanOutput(targetIdx, mode, manualVal, '');
     });
   }
 
@@ -1029,11 +1332,22 @@
 
   var HAS_NATIVE = ('BarcodeDetector' in window);
 
+  function openScannerForLookup() {
+    scanMode = 'lookup';
+    activeIndex = -1;
+    startScannerOverlay('상품 조회 스캔');
+  }
+
   function openScannerForIndex(idx) {
+    scanMode = 'register';
     activeIndex = idx;
     var it = items[idx];
     var itemName = it ? (it.name + (it.sheetRow ? ' (' + it.sheetRow + '행)' : '')) : '바코드 스캔';
-    scanTargetLabel.textContent = itemName;
+    startScannerOverlay(itemName);
+  }
+
+  function startScannerOverlay(labelText) {
+    scanTargetLabel.textContent = labelText;
 
     photoBtnSticky = false;
     struggleTicks = 0;
@@ -1565,7 +1879,132 @@
     }
   });
 
-  fetchList();
+  // ===== 상품조회 (상품DB 시트 B열 바코드 조회) =====
+  function lookupProductInDB(barcode) {
+    return new Promise(function (resolve, reject) {
+      var cbName = '__gasLookupCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+      var scriptTag = document.createElement('script');
+      var finished = false;
+
+      function cleanup(fn, val) {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        try { delete window[cbName]; } catch (e) {}
+        if (scriptTag && scriptTag.parentNode) {
+          scriptTag.parentNode.removeChild(scriptTag);
+        }
+        fn(val);
+      }
+
+      var timer = setTimeout(function () {
+        cleanup(reject, new Error('서버 응답 시간이 초과되었습니다.'));
+      }, 12000);
+
+      window[cbName] = function (res) {
+        cleanup(resolve, res);
+      };
+
+      scriptTag.onerror = function () {
+        cleanup(reject, new Error('Apps Script 서버 연결에 실패했습니다.'));
+      };
+
+      var sep = GAS_EXEC_URL.indexOf('?') === -1 ? '?' : '&';
+      scriptTag.src = GAS_EXEC_URL + sep +
+        'action=lookup&barcode=' + encodeURIComponent(barcode) +
+        '&callback=' + encodeURIComponent(cbName) +
+        '&t=' + Date.now();
+
+      document.head.appendChild(scriptTag);
+    });
+  }
+
+  function performLookup(rawCode, fmt) {
+    if (lookingUp) return;
+    var code = String(rawCode || '').replace(/[\s\u200B-\u200D\uFEFF]/g, '');
+    if (!code) {
+      lookupInput.focus();
+      return;
+    }
+
+    lookingUp = true;
+    lookupBtn.disabled = true;
+    lookupResult.className = 'lookup-result open';
+    lookupResTag.textContent = '상품DB에서 조회 중…';
+    lookupResName.textContent = '';
+    lookupResCode.textContent = formatBarcode(code, fmt);
+    lookupResCode.style.display = '';
+    lookupResMeta.textContent = '';
+
+    lookupProductInDB(code)
+      .then(function (res) {
+        if (!res || !res.ok) {
+          lookupResult.className = 'lookup-result open not-found';
+          lookupResTag.textContent = '조회 오류';
+          lookupResName.textContent = (res && res.message) ? res.message : '조회에 실패했습니다.';
+          lookupResCode.style.display = 'none';
+          lookupResMeta.textContent = '';
+          return;
+        }
+
+        if (res.found) {
+          lookupResult.className = 'lookup-result open found';
+          lookupResTag.textContent = '상품DB 조회 결과';
+          lookupResName.textContent = res.name || '(상품명 없음)';
+          lookupResCode.textContent = formatBarcode(res.barcode || code, fmt);
+          lookupResCode.style.display = '';
+          var metas = [];
+          if (res.date) metas.push('등록일: ' + res.date);
+          if (res.note) metas.push(res.note);
+          lookupResMeta.textContent = metas.join(' · ');
+          if (navigator.vibrate) { try { navigator.vibrate(50); } catch (e) {} }
+        } else {
+          lookupResult.className = 'lookup-result open not-found';
+          lookupResTag.textContent = '미등록 바코드';
+          lookupResName.textContent = '상품DB에 등록되지 않은 바코드입니다.';
+          lookupResCode.textContent = formatBarcode(code, fmt);
+          lookupResCode.style.display = '';
+          lookupResMeta.textContent = '';
+          if (navigator.vibrate) { try { navigator.vibrate([100, 50, 100]); } catch (e) {} }
+        }
+      })
+      .catch(function (err) {
+        lookupResult.className = 'lookup-result open not-found';
+        lookupResTag.textContent = '조회 실패';
+        lookupResName.textContent = (err && err.message) ? err.message : String(err);
+        lookupResCode.style.display = 'none';
+        lookupResMeta.textContent = '';
+      })
+      .then(function () {
+        lookingUp = false;
+        lookupBtn.disabled = false;
+      });
+  }
+
+  // ===== 메인/조회 화면 이벤트 =====
+  goRegisterBtn.addEventListener('click', function () {
+    showView('register', true);
+  });
+
+  goLookupBtn.addEventListener('click', function () {
+    showView('lookup', true);
+  });
+
+  backFromRegisterBtn.addEventListener('click', goHomeFromSubView);
+  backFromLookupBtn.addEventListener('click', goHomeFromSubView);
+
+  lookupScanBtn.addEventListener('click', openScannerForLookup);
+
+  lookupBtn.addEventListener('click', function () {
+    performLookup(lookupInput.value, '');
+  });
+
+  lookupInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      performLookup(lookupInput.value, '');
+    }
+  });
 </script>
 </body>
 </html>
