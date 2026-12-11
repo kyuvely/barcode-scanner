@@ -733,7 +733,7 @@
     flex: none;
   }
   #reader { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-  #reader video { width: 100% !important; height: 100% !important; object-fit: cover !important; }
+  #reader video { width: 100% !important; height: auto !important; object-fit: fill !important; }
   #overlay .hint {
     text-align: center;
     padding: 16px 18px calc(env(safe-area-inset-bottom, 0px) + 24px);
@@ -1016,7 +1016,7 @@
   </header>
   <div id="reader"></div>
   <div class="hint" id="liveHintWrap">
-    <div id="hintMain" role="status" aria-live="polite">바코드를 화면에 비춰주세요</div>
+    <div id="hintMain" role="status" aria-live="polite">바코드를 네모 칸 안에 맞춰주세요</div>
     <button id="photoBtn" type="button">📷 사진 촬영으로 인식</button>
     <div id="hintSub"></div>
   </div>
@@ -1359,7 +1359,7 @@
       candCount = 1;
       candTime = now;
       if (isMultiDecode) {
-        setHint('바코드가 여러 개 인식돼요.\n하나만 화면에 비춰주세요', 'multi');
+        setHint('바코드가 여러 개 인식돼요.\n하나만 네모 칸에 맞춰주세요', 'multi');
         return;
       }
     }
@@ -1582,10 +1582,25 @@
       });
   });
 
+  // ===== 스캔 영역(네모 칸) =====
+  // 카메라 화면 중앙의 이 영역 안에 있는 바코드만 인식합니다.
+  var BOX_W_FRAC = 0.9;    // 영역 가로 = 카메라 화면 가로의 90%
+  var BOX_H_FRAC = 0.30;   // 영역 세로 = 카메라 화면 세로의 30%
+  var BOX_MIN_PX = 90;     // 영역 최소 높이(px)
+  var boxFrac = { w: BOX_W_FRAC, h: BOX_H_FRAC };   // 실제 적용된 비율 (분석 단계에서도 같은 영역을 사용)
+
+  function qrBoxFn(vw, vh) {
+    var w = Math.floor(vw * BOX_W_FRAC);
+    var h = Math.max(BOX_MIN_PX, Math.floor(vh * BOX_H_FRAC));
+    if (h > vh - 4) h = Math.max(50, vh - 4);
+    boxFrac = { w: w / vw, h: h / vh };
+    return { width: w, height: h };
+  }
+
   var EDGE_MIN = 10;
   var EDGE_RATIO = 2.5;
   var DETECT_MIN_BLOCKS = 14;
-  var NEAR_FRAC = 0.35;
+  var NEAR_FRAC = 0.4;     // 영역 가로의 이 비율보다 바코드가 작으면 '더 가까이' 안내
   var HELP_AFTER_MS = 2500;
   var ANALYZE_INTERVAL = 350;
 
@@ -1609,8 +1624,11 @@
     var bw = Math.floor(W / BS), bh = Math.floor(H / BS);
     var grid = new Uint8Array(bw * bh);
     var n = (BS - 1) * BS;
-    for (var by = 0; by < bh; by++) {
-      for (var bx = 0; bx < bw; bx++) {
+    // 네모 칸(화면 중앙) 안쪽 블록만 검사
+    var boxBw = Math.max(1, Math.floor(bw * boxFrac.w)), boxBh = Math.max(1, Math.floor(bh * boxFrac.h));
+    var bx0 = Math.floor((bw - boxBw) / 2), by0 = Math.floor((bh - boxBh) / 2);
+    for (var by = by0; by < by0 + boxBh; by++) {
+      for (var bx = bx0; bx < bx0 + boxBw; bx++) {
         var sx = 0, sy = 0;
         for (var y = 0; y < BS; y++) {
           var row = (by * BS + y) * W + bx * BS;
@@ -1652,7 +1670,7 @@
     var wB = best.maxx - best.minx + 1, hB = best.maxy - best.miny + 1;
     var density = best.cnt / (wB * hB);
     var found = best.cnt >= DETECT_MIN_BLOCKS && density >= 0.45;
-    return { found: found, multi: validClusters >= 2, widthFrac: Math.max(wB / bw, hB / bh) };
+    return { found: found, multi: validClusters >= 2, widthFrac: Math.max(wB / boxBw, hB / boxBh) };
   }
 
   function analyzeTick() {
@@ -1664,13 +1682,13 @@
 
     if (!r.found) {
       missCount++;
-      if (missCount >= 2) { seenSince = 0; setHint('바코드를 화면에 비춰주세요', ''); }
+      if (missCount >= 2) { seenSince = 0; setHint('바코드를 네모 칸 안에 맞춰주세요', ''); }
       return;
     }
     missCount = 0;
 
     if (r.multi) {
-      setHint('바코드가 여러 개 보여요.\n하나만 화면에 비춰주세요', 'multi');
+      setHint('바코드가 여러 개 보여요.\n하나만 네모 칸에 맞춰주세요', 'multi');
       return;
     }
 
@@ -1683,7 +1701,7 @@
       if (struggleTicks >= 6) {
         showPhotoBtnSticky();
       }
-      setHint('바코드가 보여요. 더 가까이 가져가 주세요', 'close');
+      setHint('바코드가 작아요. 네모 칸에 가득 차게\n더 가까이 가져가 주세요', 'close');
     } else if (dur < HELP_AFTER_MS) {
       struggleTicks++;
       if (struggleTicks >= 6) {
@@ -1758,7 +1776,7 @@
 
     scanning = true;
     cand = ''; candCount = 0; lastDecode = 0;
-    var cfg = { fps: 15 };
+    var cfg = { fps: 15, qrbox: qrBoxFn };
     var hiRes = Object.assign({}, cfg, {
       videoConstraints: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
     });
@@ -1768,8 +1786,8 @@
         return scanner.start({ facingMode: 'environment' }, cfg, onDecoded, function () {});
       })
       .then(function () {
-        setHint('바코드를 화면에 비춰주세요', '');
-        hintSub.textContent = HAS_NATIVE ? '인식 엔진: 기기 내장 (상품 바코드 전용)' : '인식 엔진: 기본(ZXing · 상품 바코드 전용)';
+        setHint('바코드를 네모 칸 안에 맞춰주세요', '');
+        hintSub.textContent = HAS_NATIVE ? '인식 엔진: 기기 내장 · 네모 칸 안만 인식' : '인식 엔진: 기본(ZXing) · 네모 칸 안만 인식';
         try { scanner.applyVideoConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function () {}); } catch (e) {}
         startAnalyze();
       })
