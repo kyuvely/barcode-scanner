@@ -740,11 +740,11 @@
   #scanGuideLabel {
     position: absolute;
     left: 50%;
-    top: 14%;
+    top: 16px;
     transform: translateX(-50%);
     z-index: 5;
     pointer-events: none;
-    background: rgba(15, 23, 42, 0.72);
+    background: rgba(15, 23, 42, 0.74);
     color: #ffffff;
     font-size: 13px;
     font-weight: 700;
@@ -754,9 +754,18 @@
     border: 1px solid rgba(255, 255, 255, 0.18);
   }
   #overlay .hint {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
     text-align: center;
-    padding: 16px 18px calc(env(safe-area-inset-bottom, 0px) + 24px);
-    background: rgba(0, 0, 0, 0.55);
+    padding: 20px 18px calc(env(safe-area-inset-bottom, 0px) + 24px);
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.84) 0%, rgba(0, 0, 0, 0.62) 75%, rgba(0, 0, 0, 0) 100%);
+    pointer-events: none;
+  }
+  #overlay .hint button {
+    pointer-events: auto;
   }
   #hintMain { color: #e2e8f0; font-size: 16px; line-height: 1.5; white-space: pre-line; font-weight: 600; }
   #hintMain[data-state="close"] { color: #93c5fd; }
@@ -1011,7 +1020,7 @@
     </button>
 
     <div class="lookup-input-box">
-      <input id="lookupInput" type="text" inputmode="numeric" placeholder="바코드 번호 직접 입력" autocomplete="off">
+      <input id="lookupInput" type="text" inputmode="numeric" placeholder="바코드 번호 직접 수정/입력" autocomplete="off">
       <button class="lookup-submit-btn" id="lookupBtn" type="button">조회</button>
     </div>
 
@@ -1057,7 +1066,7 @@
     <div id="photoReviewActions">
       <button id="photoConfirmBtn" type="button">확인</button>
       <button id="photoRetakeBtn" type="button">재촬영</button>
-      <button id="photoManualBtn" type="button">직접입력</button>
+      <button id="photoManualBtn" type="button">직접수정</button>
     </div>
   </div>
 </div>
@@ -1311,6 +1320,7 @@
     photoManualInput.value = '';
     photoConfirmBtn.classList.remove('show');
     photoResultCard.className = '';
+    photoResultLabel.style.display = '';
     photoResultLabel.textContent = '사진 분석 결과';
     photoResultValue.textContent = '';
     readerWrap.style.display = 'flex';
@@ -1485,9 +1495,9 @@
       var offsetX = (renderedW - vRect.width) / 2;
       var offsetY = (renderedH - vRect.height) / 2;
 
-      // qrbox와 동일한 중앙 바코드 영역 계산 (아래 숫자까지 잘 보이도록 상하 여백 약간 포함)
+      // qrbox와 동일한 중앙 바코드 영역 계산 (아래 숫자까지 잘 보이도록 상하 여백 포함)
       var boxW = Math.max(Math.min(vRect.width * 0.86, 440), 220);
-      var boxH = Math.max(Math.min(vRect.height * 0.34, 200), 120);
+      var boxH = Math.max(Math.min(vRect.height * 0.46, 320), 200);
       var boxLeft = (vRect.width - boxW) / 2;
       var boxTop = (vRect.height - boxH) / 2;
 
@@ -1539,7 +1549,8 @@
       }
 
       photoResultCard.className = 'ok';
-      photoResultLabel.textContent = '인식된 바코드 번호 (사진과 비교 후 확인)' + (fmt ? ' · ' + fmt : '');
+      photoResultLabel.style.display = 'none';
+      photoResultLabel.textContent = '';
       photoResultValue.textContent = formatBarcode(pendingPhotoCode, fmt);
       photoConfirmBtn.classList.add('show');
       photoRetakeBtn.textContent = '다시스캔';
@@ -1636,6 +1647,7 @@
     photoPreviewImg.src = photoPreviewUrl;
 
     photoResultCard.className = '';
+    photoResultLabel.style.display = '';
     photoResultLabel.textContent = '사진 분석 중…';
     photoResultValue.textContent = '바코드를 읽고 있습니다';
 
@@ -1652,7 +1664,7 @@
     } catch (e) {
       photoResultCard.className = 'fail';
       photoResultLabel.textContent = '인식 실패';
-      photoResultValue.textContent = '사진 분석기를 준비하지 못했습니다.\n재촬영하거나 직접입력해 주세요.';
+      photoResultValue.textContent = '사진 분석기를 준비하지 못했습니다.\n재촬영하거나 직접수정해 주세요.';
       return;
     }
 
@@ -1663,7 +1675,7 @@
         if (!decodedText || isQrOr2DFormat(decodedResult, decodedText)) {
           photoResultCard.className = 'fail';
           photoResultLabel.textContent = '바코드 인식 실패';
-          photoResultValue.textContent = 'QR코드이거나 상품 바코드가 아닙니다.\n재촬영하거나 직접입력해 주세요.';
+          photoResultValue.textContent = 'QR코드이거나 상품 바코드가 아닙니다.\n재촬영하거나 직접수정해 주세요.';
           return;
         }
         var fmt = '';
@@ -1671,7 +1683,8 @@
         pendingPhotoCode = decodedText;
         pendingPhotoFmt = fmt;
         photoResultCard.className = 'ok';
-        photoResultLabel.textContent = '인식된 바코드' + (fmt ? ' (' + fmt + ')' : '');
+        photoResultLabel.style.display = 'none';
+        photoResultLabel.textContent = '';
         photoResultValue.textContent = formatBarcode(decodedText, fmt);
         photoConfirmBtn.classList.add('show');
       })
@@ -1679,7 +1692,7 @@
         try { fileScanner.clear(); } catch (e) {}
         photoResultCard.className = 'fail';
         photoResultLabel.textContent = '바코드 인식 실패';
-        photoResultValue.textContent = '사진에서 바코드를 찾지 못했습니다.\n재촬영하거나 사진을 보고 직접입력해 주세요.';
+        photoResultValue.textContent = '사진에서 바코드를 찾지 못했습니다.\n재촬영하거나 사진을 보고 직접수정해 주세요.';
       });
   });
 
@@ -1703,9 +1716,9 @@
       anaCtx = anaCanvas.getContext('2d', { willReadFrequently: true });
     }
     var cropSx = Math.floor(v.videoWidth * 0.08);
-    var cropSy = Math.floor(v.videoHeight * 0.33);
+    var cropSy = Math.floor(v.videoHeight * 0.26);
     var cropSw = Math.floor(v.videoWidth * 0.84);
-    var cropSh = Math.floor(v.videoHeight * 0.34);
+    var cropSh = Math.floor(v.videoHeight * 0.48);
     anaCtx.drawImage(v, cropSx, cropSy, cropSw, cropSh, 0, 0, W, H);
     var d = anaCtx.getImageData(0, 0, W, H).data;
     var g = new Uint8Array(W * H);
@@ -1869,7 +1882,7 @@
       fps: 15,
       qrbox: function (viewfinderWidth, viewfinderHeight) {
         var w = Math.max(Math.min(Math.floor(viewfinderWidth * 0.84), 420), 220);
-        var h = Math.max(Math.min(Math.floor(viewfinderHeight * 0.30), 170), 110);
+        var h = Math.max(Math.min(Math.floor(viewfinderHeight * 0.44), 300), 190);
         return { width: w, height: h };
       }
     };
