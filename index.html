@@ -912,6 +912,142 @@
   #photoConfirmBtn.show { display: inline-block; }
   #photoRetakeBtn { border: 0; background: #facc15; color: #0f172a; }
   #photoManualBtn { border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.12); color: #ffffff; }
+
+  /* 전송 중 상태 배지 & 오버레이 */
+  .sending-badge {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    padding: 3px 8px;
+    border-radius: 7px;
+    background: var(--accent-soft);
+    border: 1px solid var(--accent);
+    line-height: 1.3;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .status.sending {
+    color: var(--accent);
+    background: var(--accent-soft);
+    border: 1.5px solid var(--accent);
+    padding: 11px 14px;
+    border-radius: 12px;
+    font-weight: 700;
+  }
+  #sendOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    background: rgba(15, 23, 42, 0.56);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  #sendOverlay.open {
+    display: flex;
+    animation: fadeIn 0.14s ease-out;
+  }
+  .send-modal {
+    width: 100%;
+    max-width: 340px;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 24px 20px 22px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 10px;
+  }
+  .send-spinner {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 3.5px solid var(--line);
+    border-top-color: var(--accent);
+    animation: spin 0.75s linear infinite;
+    margin-bottom: 2px;
+  }
+  .send-spinner.done {
+    border-color: var(--ok);
+    background: var(--ok-bg);
+    animation: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ok);
+    font-size: 20px;
+    font-weight: 900;
+  }
+  .send-spinner.fail {
+    border-color: var(--warn-border);
+    background: var(--warn-bg);
+    animation: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--warn-ink);
+    font-size: 20px;
+    font-weight: 900;
+  }
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+  .send-title {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .send-target {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+    word-break: break-word;
+    line-height: 1.4;
+  }
+  .send-code {
+    font-size: 15px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: var(--code-bg);
+    color: var(--code-ink);
+  }
+  .send-progress-wrap {
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--line);
+    overflow: hidden;
+    margin-top: 4px;
+  }
+  .send-progress-bar {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #2563eb 0%, #3b82f6 100%);
+    transition: width 0.32s ease;
+  }
+  .send-progress-bar.done {
+    background: var(--ok);
+  }
+  .send-progress-bar.fail {
+    background: var(--warn-border);
+  }
+  .send-step {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    min-height: 18px;
+  }
 </style>
 </head>
 <body>
@@ -1072,6 +1208,20 @@
 <input id="photoInput" type="file" accept="image/*" capture="environment" style="display:none">
 <div id="fileReader" style="display:none"></div>
 
+<!-- 시트 전송 진행 상황 오버레이 -->
+<div id="sendOverlay" role="alertdialog" aria-modal="true" aria-live="assertive" aria-label="시트 전송 중">
+  <div class="send-modal">
+    <div class="send-spinner" id="sendSpinner"></div>
+    <div class="send-title" id="sendTitle">시트로 전송 중…</div>
+    <div class="send-target" id="sendTarget"></div>
+    <div class="send-code" id="sendCode"></div>
+    <div class="send-progress-wrap">
+      <div class="send-progress-bar" id="sendProgressBar"></div>
+    </div>
+    <div class="send-step" id="sendStep">준비 중…</div>
+  </div>
+</div>
+
 <script>
   var GAS_EXEC_URL = 'https://script.google.com/macros/s/AKfycbxVX5Q4e1Jic7sv2zBvQzQOP4db_4XiFkEWzQKPmZNUugiqnU5FF62k1dDiu_JneiHO5g/exec';
   var NO_BARCODE_TEXT = '바코드없음';
@@ -1100,9 +1250,20 @@
   var lookingUp = false;
   var scanMode = 'register'; // 'register' | 'lookup'
 
+  var sendOverlay = document.getElementById('sendOverlay');
+  var sendSpinner = document.getElementById('sendSpinner');
+  var sendTitle = document.getElementById('sendTitle');
+  var sendTarget = document.getElementById('sendTarget');
+  var sendCode = document.getElementById('sendCode');
+  var sendProgressBar = document.getElementById('sendProgressBar');
+  var sendStep = document.getElementById('sendStep');
+  var sendStepTimers = [];
+  var sendCloseTimer = null;
+
   var scanner = null;
   var scanning = false;
   var sending = false;
+  var sendingIndex = -1;
   var activeIndex = -1;
   var overlay = document.getElementById('overlay');
   var scanTargetLabel = document.getElementById('scanTargetLabel');
@@ -2032,6 +2193,62 @@
     setStatus(messages.join('\n\n'), blockedReqDup.length ? 'warn' : 'ok');
   }
 
+  function clearSendOverlayTimers() {
+    while (sendStepTimers.length) {
+      clearTimeout(sendStepTimers.pop());
+    }
+    if (sendCloseTimer) {
+      clearTimeout(sendCloseTimer);
+      sendCloseTimer = null;
+    }
+  }
+
+  function openSendProgress(itemName, barcodeText) {
+    clearSendOverlayTimers();
+    sendSpinner.className = 'send-spinner';
+    sendSpinner.textContent = '';
+    sendTitle.textContent = '시트로 전송 중…';
+    sendTarget.textContent = itemName || '';
+    sendCode.textContent = barcodeText || '';
+    sendCode.style.display = barcodeText ? '' : 'none';
+    sendProgressBar.className = 'send-progress-bar';
+    sendProgressBar.style.width = '18%';
+    sendStep.textContent = '1/3 · 시트 서버에 연결 중…';
+    sendOverlay.classList.add('open');
+
+    sendStepTimers.push(setTimeout(function () {
+      if (!sending) return;
+      sendProgressBar.style.width = '55%';
+      sendStep.textContent = '2/3 · 바코드 중복 확인 중…';
+    }, 350));
+
+    sendStepTimers.push(setTimeout(function () {
+      if (!sending) return;
+      sendProgressBar.style.width = '82%';
+      sendStep.textContent = '3/3 · 구글 시트에 기록 중…';
+    }, 1100));
+  }
+
+  function finishSendProgress(isSuccess, titleText, stepText, delayMs) {
+    clearSendOverlayTimers();
+    sendProgressBar.style.width = '100%';
+    if (isSuccess) {
+      sendSpinner.className = 'send-spinner done';
+      sendSpinner.textContent = '✓';
+      sendProgressBar.className = 'send-progress-bar done';
+    } else {
+      sendSpinner.className = 'send-spinner fail';
+      sendSpinner.textContent = '!';
+      sendProgressBar.className = 'send-progress-bar fail';
+    }
+    sendTitle.textContent = titleText;
+    sendStep.textContent = stepText;
+
+    sendCloseTimer = setTimeout(function () {
+      sendOverlay.classList.remove('open');
+    }, delayMs || 700);
+  }
+
   function handleSingleSend(idx) {
     if (sending) return;
     var item = items[idx];
@@ -2050,19 +2267,32 @@
       sheetRow: item.sheetRow || 0
     }];
 
+    var displayCode = formatBarcode(item.barcode, item.format);
     sending = true;
+    sendingIndex = idx;
     renderList();
-    setStatus('시트 바로전송 중: ' + item.name + ' (' + formatBarcode(item.barcode, item.format) + ') …', '');
+    setStatus('시트 전송 중: ' + item.name + ' (' + displayCode + ') …', 'sending');
+    openSendProgress(item.name, displayCode);
 
     sendRecordsToSheet(records)
       .then(function (res) {
         applyServerSaveResponse(res, targetItems);
+        var okSent = !!item.sent && !item.errorMsg;
+        if (okSent) {
+          var doneStep = isNoBarcode(item.barcode) ? '바코드없음으로 저장되었습니다' : '구글 시트 저장이 완료되었습니다';
+          finishSendProgress(true, '전송 완료!', doneStep, 650);
+        } else {
+          finishSendProgress(false, '전송 차단됨', item.errorMsg || '중복 바코드가 확인되었습니다', 1100);
+        }
       })
       .catch(function (err) {
-        setStatus('전송 실패: ' + (err && err.message ? err.message : err), 'warn');
+        var errText = (err && err.message) ? err.message : String(err);
+        setStatus('전송 실패: ' + errText, 'warn');
+        finishSendProgress(false, '전송 실패', errText, 1200);
       })
       .then(function () {
         sending = false;
+        sendingIndex = -1;
         renderList();
       });
   }
@@ -2226,7 +2456,12 @@
         info.appendChild(codeSpan);
       }
 
-      if (item.dupWith) {
+      if (sending && sendingIndex === idx) {
+        var sendingBadge = document.createElement('span');
+        sendingBadge.className = 'sending-badge';
+        sendingBadge.textContent = '전송 중…';
+        info.appendChild(sendingBadge);
+      } else if (item.dupWith) {
         var dupBadge = document.createElement('span');
         dupBadge.className = 'dup-badge';
         dupBadge.textContent = '이미 스캔된 바코드 : ' + item.dupWith;
