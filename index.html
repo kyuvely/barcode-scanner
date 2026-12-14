@@ -912,6 +912,24 @@
   #photoConfirmBtn.show { display: inline-block; }
   #photoRetakeBtn { border: 0; background: #facc15; color: #0f172a; }
   #photoManualBtn { border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.12); color: #ffffff; }
+  #photoDirectSendBtn {
+    display: none;
+    width: 100%;
+    max-width: 440px;
+    padding: 15px 16px;
+    border-radius: 14px;
+    border: 0;
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    color: #ffffff;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
+  }
+  #photoDirectSendBtn.show { display: block; }
+  #photoDirectSendBtn:disabled { opacity: 0.45; cursor: not-allowed; }
+  #photoDirectSendBtn:not(:disabled):active { transform: scale(0.98); }
 </style>
 </head>
 <body>
@@ -1068,6 +1086,7 @@
       <button id="photoRetakeBtn" type="button">재촬영</button>
       <button id="photoManualBtn" type="button">직접수정</button>
     </div>
+    <button id="photoDirectSendBtn" type="button">바로전송</button>
   </div>
 </div>
 
@@ -1128,6 +1147,7 @@
   var photoConfirmBtn = document.getElementById('photoConfirmBtn');
   var photoRetakeBtn = document.getElementById('photoRetakeBtn');
   var photoManualBtn = document.getElementById('photoManualBtn');
+  var photoDirectSendBtn = document.getElementById('photoDirectSendBtn');
   var photoPreviewUrl = '';
   var pendingPhotoCode = '';
   var pendingPhotoFmt = '';
@@ -1319,6 +1339,7 @@
     photoManualBox.classList.remove('open');
     photoManualInput.value = '';
     photoConfirmBtn.classList.remove('show');
+    photoDirectSendBtn.classList.remove('show');
     photoResultCard.className = '';
     photoResultLabel.style.display = '';
     photoResultLabel.textContent = '사진 분석 결과';
@@ -1430,7 +1451,7 @@
     items[idx].errorMsg = '';
     recomputeDuplicates();
     renderList();
-    setStatus('[' + items[idx].name + '] 바코드없음으로 저장되었습니다.', 'ok');
+    handleSingleSend(idx);
   }
 
   function applyScannedResult(targetIdx, text, fmt) {
@@ -1553,6 +1574,7 @@
       photoResultLabel.textContent = '';
       photoResultValue.textContent = formatBarcode(pendingPhotoCode, fmt);
       photoConfirmBtn.classList.add('show');
+      photoDirectSendBtn.classList.toggle('show', scanMode === 'register');
       photoRetakeBtn.textContent = '다시스캔';
     });
   }
@@ -1589,6 +1611,25 @@
     var fmt = pendingPhotoFmt;
     closeOverlay().then(function () {
       handleScanOutput(targetIdx, mode, code, fmt);
+    });
+  });
+
+  photoDirectSendBtn.addEventListener('click', function () {
+    if (!pendingPhotoCode || sending) return;
+    var targetIdx = activeIndex;
+    var mode = scanMode;
+    var code = pendingPhotoCode;
+    var fmt = pendingPhotoFmt;
+    closeOverlay().then(function () {
+      if (mode === 'lookup') {
+        lookupInput.value = code;
+        performLookup(code, fmt);
+        return;
+      }
+      applyScannedResult(targetIdx, code, fmt);
+      if (targetIdx >= 0 && items[targetIdx] && !items[targetIdx].dupWith) {
+        handleSingleSend(targetIdx);
+      }
     });
   });
 
@@ -1637,6 +1678,7 @@
     pendingPhotoCode = '';
     pendingPhotoFmt = '';
     photoConfirmBtn.classList.remove('show');
+    photoDirectSendBtn.classList.remove('show');
     photoManualBox.classList.remove('open');
     photoManualInput.value = '';
 
@@ -1687,6 +1729,7 @@
         photoResultLabel.textContent = '';
         photoResultValue.textContent = formatBarcode(decodedText, fmt);
         photoConfirmBtn.classList.add('show');
+        photoDirectSendBtn.classList.toggle('show', scanMode === 'register');
       })
       .catch(function () {
         try { fileScanner.clear(); } catch (e) {}
@@ -2011,6 +2054,41 @@
     }
 
     setStatus(messages.join('\n\n'), blockedReqDup.length ? 'warn' : 'ok');
+  }
+
+  function handleSingleSend(idx) {
+    if (sending) return;
+    var item = items[idx];
+    if (!item || !item.barcode) return;
+
+    if (item.dupWith) {
+      setStatus('이미 스캔된 바코드 : ' + item.dupWith + ' — 중복 바코드는 전송할 수 없습니다.', 'warn');
+      return;
+    }
+
+    var targetItems = [item];
+    var records = [{
+      clientId: '0',
+      name: item.name,
+      barcode: item.barcode,
+      sheetRow: item.sheetRow || 0
+    }];
+
+    sending = true;
+    renderList();
+    setStatus('시트 바로전송 중: ' + item.name + ' (' + formatBarcode(item.barcode, item.format) + ') …', '');
+
+    sendRecordsToSheet(records)
+      .then(function (res) {
+        applyServerSaveResponse(res, targetItems);
+      })
+      .catch(function (err) {
+        setStatus('전송 실패: ' + (err && err.message ? err.message : err), 'warn');
+      })
+      .then(function () {
+        sending = false;
+        renderList();
+      });
   }
 
   function handleBulkSend() {
