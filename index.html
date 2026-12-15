@@ -1848,19 +1848,16 @@
       photoManualInput.focus();
       return;
     }
-    var targetIdx = activeIndex;
-    var mode = scanMode;
-    closeOverlay().then(function () {
-      if (mode === 'lookup') {
-        lookupInput.value = manualVal;
-        performLookup(manualVal, '');
-        return;
-      }
-      applyScannedResult(targetIdx, manualVal, '');
-      if (targetIdx >= 0 && items[targetIdx] && !items[targetIdx].dupWith) {
-        enqueueItemSend(items[targetIdx]);
-      }
-    });
+    pendingPhotoCode = manualVal;
+    pendingPhotoFmt = '';
+    photoManualBox.classList.remove('open');
+    photoManualInput.blur();
+    photoResultCard.className = 'ok';
+    photoResultLabel.style.display = 'none';
+    photoResultLabel.textContent = '';
+    photoResultValue.textContent = formatBarcode(manualVal, '');
+    photoConfirmBtn.textContent = (scanMode === 'lookup') ? '조회' : '바로전송';
+    photoConfirmBtn.classList.add('show');
   }
 
   photoManualApplyBtn.addEventListener('click', applyManualPhotoBarcode);
@@ -2085,7 +2082,7 @@
     scanMode = 'register';
     activeIndex = idx;
     var it = items[idx];
-    var itemName = it ? (it.name + (it.sheetRow ? ' (' + it.sheetRow + '행)' : '')) : '바코드 스캔';
+    var itemName = it ? it.name : '바코드 스캔';
     startScannerOverlay(itemName);
   }
 
