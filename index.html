@@ -327,7 +327,7 @@
   }
   .plist li:last-child { border-bottom: 0; }
   .plist li.dup-highlight { background: var(--warn-bg); }
-  .plist li.sent-done { opacity: 0.72; }
+  .plist li.sent-done { background: var(--ok-bg); }
 
   .item-info {
     flex: 1;
@@ -1630,7 +1630,7 @@
     if (idx < 0 || !items[idx] || items[idx].sendingState) return;
     pendingNoBarcodeIdx = idx;
     var it = items[idx];
-    nbModalProduct.textContent = it.name + (it.sheetRow ? ' (' + it.sheetRow + '행)' : '');
+    nbModalProduct.textContent = it.name;
     noBarcodeModal.classList.add('open');
   }
 
@@ -2245,7 +2245,7 @@
       } else if (r.status === 'saved') {
         it.sent = true;
         it.errorMsg = '';
-        it.sentText = isNoBarcode(it.barcode) ? '바코드없음 전송완료' : '시트 전송완료';
+        it.sentText = '전송완료';
         savedNormal.push(it.name);
       }
     });
@@ -2550,35 +2550,38 @@
         var sentBadge = document.createElement('span');
         var isDbDupSent = item.sentText && item.sentText.indexOf('이미 등록된 바코드') === 0;
         sentBadge.className = 'sent-badge' + (isDbDupSent ? ' db-dup' : '');
-        sentBadge.textContent = item.sentText || '시트 전송완료';
+        sentBadge.textContent = item.sentText || '전송완료';
         info.appendChild(sentBadge);
       }
 
-      var actions = document.createElement('div');
-      actions.className = 'item-actions';
-
-      var scanBtn = document.createElement('button');
-      scanBtn.type = 'button';
-      scanBtn.className = 'btn-scan' + (hasProblem ? ' rescan' : '');
-      scanBtn.textContent = hasProblem ? '다시스캔' : '스캔';
-      scanBtn.disabled = isItemSending;
-      scanBtn.onclick = function () {
-        openScannerForIndex(idx);
-      };
-      actions.appendChild(scanBtn);
-
-      var noBarcodeBtn = document.createElement('button');
-      noBarcodeBtn.type = 'button';
-      noBarcodeBtn.className = 'btn-nobarcode' + (isNoBarcode(item.barcode) ? ' active' : '');
-      noBarcodeBtn.textContent = '바코드없음';
-      noBarcodeBtn.disabled = isItemSending;
-      noBarcodeBtn.onclick = function () {
-        setNoBarcodeForIndex(idx);
-      };
-      actions.appendChild(noBarcodeBtn);
-
       li.appendChild(info);
-      li.appendChild(actions);
+
+      if (!item.sent) {
+        var actions = document.createElement('div');
+        actions.className = 'item-actions';
+
+        var scanBtn = document.createElement('button');
+        scanBtn.type = 'button';
+        scanBtn.className = 'btn-scan' + (hasProblem ? ' rescan' : '');
+        scanBtn.textContent = hasProblem ? '다시스캔' : '스캔';
+        scanBtn.disabled = isItemSending;
+        scanBtn.onclick = function () {
+          openScannerForIndex(idx);
+        };
+        actions.appendChild(scanBtn);
+
+        var noBarcodeBtn = document.createElement('button');
+        noBarcodeBtn.type = 'button';
+        noBarcodeBtn.className = 'btn-nobarcode' + (isNoBarcode(item.barcode) ? ' active' : '');
+        noBarcodeBtn.textContent = '바코드없음';
+        noBarcodeBtn.disabled = isItemSending;
+        noBarcodeBtn.onclick = function () {
+          setNoBarcodeForIndex(idx);
+        };
+        actions.appendChild(noBarcodeBtn);
+
+        li.appendChild(actions);
+      }
       frag.appendChild(li);
     });
     plist.appendChild(frag);
