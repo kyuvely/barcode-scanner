@@ -705,6 +705,71 @@
     color: var(--muted);
     font-weight: 500;
   }
+  .lookup-list {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .lookup-list.open {
+    display: flex;
+    animation: fadeIn 0.18s ease-out;
+  }
+  .lookup-list-head {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--muted);
+    padding: 0 4px;
+  }
+  .lookup-list-head strong {
+    color: var(--accent);
+  }
+  .lookup-list-items {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+  }
+  .lookup-list-items li {
+    padding: 14px 15px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .lookup-list-items li:last-child { border-bottom: 0; }
+  .ll-name {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--ink);
+    word-break: break-word;
+    line-height: 1.35;
+  }
+  .ll-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .ll-code {
+    display: inline-block;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    font-variant-numeric: tabular-nums;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: var(--code-bg);
+    color: var(--code-ink);
+  }
+  .ll-meta {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 500;
+  }
 
   /* ===== 카메라 스캔 오버레이 ===== */
   #overlay { position: fixed; inset: 0; background: #000; z-index: 9999; display: none; flex-direction: column; }
@@ -1209,7 +1274,7 @@
     </button>
 
     <div class="lookup-input-box">
-      <input id="lookupInput" type="text" inputmode="numeric" placeholder="바코드 번호 직접 수정/입력" autocomplete="off">
+      <input id="lookupInput" type="text" placeholder="바코드 번호 또는 상품명 입력" autocomplete="off">
       <button class="lookup-submit-btn" id="lookupBtn" type="button">조회</button>
     </div>
 
@@ -1221,6 +1286,11 @@
         <div class="lookup-res-code" id="lookupResCode"></div>
         <div class="lookup-res-meta" id="lookupResMeta"></div>
       </div>
+    </div>
+
+    <div class="lookup-list" id="lookupList" role="status" aria-live="polite">
+      <div class="lookup-list-head" id="lookupListHead"></div>
+      <ul class="lookup-list-items" id="lookupListItems"></ul>
     </div>
   </main>
 </section>
@@ -1305,6 +1375,9 @@
   var lookupResName = document.getElementById('lookupResName');
   var lookupResCode = document.getElementById('lookupResCode');
   var lookupResMeta = document.getElementById('lookupResMeta');
+  var lookupList = document.getElementById('lookupList');
+  var lookupListHead = document.getElementById('lookupListHead');
+  var lookupListItems = document.getElementById('lookupListItems');
 
   var currentView = 'home'; // 'home' | 'register' | 'lookup'
   var registerLoadedOnce = false;
@@ -2765,6 +2838,154 @@
     });
   }
 
+  function searchProductsInDB(query) {
+    return new Promise(function (resolve, reject) {
+      var cbName = '__gasSearchCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+      var scriptTag = document.createElement('script');
+      var finished = false;
+
+      function cleanup(fn, val) {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        try { delete window[cbName]; } catch (e) {}
+        if (scriptTag && scriptTag.parentNode) {
+          scriptTag.parentNode.removeChild(scriptTag);
+        }
+        fn(val);
+      }
+
+      var timer = setTimeout(function () {
+        cleanup(reject, new Error('서버 응답 시간이 초과되었습니다.'));
+      }, 12000);
+
+      window[cbName] = function (res) {
+        cleanup(resolve, res);
+      };
+
+      scriptTag.onerror = function () {
+        cleanup(reject, new Error('Apps Script 서버 연결에 실패했습니다.'));
+      };
+
+      var sep = GAS_EXEC_URL.indexOf('?') === -1 ? '?' : '&';
+      scriptTag.src = GAS_EXEC_URL + sep +
+        'action=search&q=' + encodeURIComponent(query) +
+        '&callback=' + encodeURIComponent(cbName) +
+        '&t=' + Date.now();
+
+      document.head.appendChild(scriptTag);
+    });
+  }
+
+  function performNameSearch(rawQuery) {
+    if (lookingUp) return;
+    var q = String(rawQuery || '').trim();
+    if (!q) {
+      lookupInput.focus();
+      return;
+    }
+
+    lookingUp = true;
+    lookupBtn.disabled = true;
+    lookupList.className = 'lookup-list';
+    lookupListItems.innerHTML = '';
+    lookupResult.className = 'lookup-result open';
+    lookupResHeadline.textContent = '상품DB에서 검색 중…';
+    lookupResBody.classList.add('hidden');
+
+    searchProductsInDB(q)
+      .then(function (res) {
+        if (!res || !res.ok) {
+          lookupResult.className = 'lookup-result open not-found';
+          lookupResHeadline.textContent = '검색에 실패했습니다';
+          lookupResBody.classList.remove('hidden');
+          lookupResLabel.textContent = '오류 내용';
+          lookupResName.style.display = '';
+          lookupResName.textContent = (res && res.message) ? res.message : '잠시 후 다시 시도해 주세요.';
+          lookupResCode.style.display = 'none';
+          lookupResMeta.textContent = '';
+          return;
+        }
+
+        var list = Array.isArray(res.items) ? res.items : [];
+        if (!list.length) {
+          lookupResult.className = 'lookup-result open not-found';
+          lookupResHeadline.textContent = '검색 결과가 없습니다';
+          lookupResBody.classList.remove('hidden');
+          lookupResLabel.textContent = '검색어';
+          lookupResName.style.display = '';
+          lookupResName.textContent = q;
+          lookupResCode.style.display = 'none';
+          lookupResMeta.textContent = '상품DB에 일치하는 상품이 없습니다.';
+          return;
+        }
+
+        lookupResult.className = 'lookup-result';
+        var total = Number(res.totalCount) || list.length;
+        lookupListHead.innerHTML = '검색 결과 <strong>' + total + '건</strong>' + (res.truncated ? ' (상위 ' + list.length + '건 표시)' : '');
+
+        var frag = document.createDocumentFragment();
+        list.forEach(function (entry) {
+          var li = document.createElement('li');
+          var nameEl = document.createElement('div');
+          nameEl.className = 'll-name';
+          nameEl.textContent = entry.name || '(상품명 없음)';
+          li.appendChild(nameEl);
+
+          var rowEl = document.createElement('div');
+          rowEl.className = 'll-row';
+          if (entry.barcode) {
+            var codeEl = document.createElement('span');
+            codeEl.className = 'll-code';
+            codeEl.textContent = formatBarcode(entry.barcode, '');
+            rowEl.appendChild(codeEl);
+          }
+          var metas = [];
+          if (entry.date) metas.push(entry.date);
+          if (entry.note) metas.push(entry.note);
+          if (metas.length) {
+            var metaEl = document.createElement('span');
+            metaEl.className = 'll-meta';
+            metaEl.textContent = metas.join(' · ');
+            rowEl.appendChild(metaEl);
+          }
+          li.appendChild(rowEl);
+          frag.appendChild(li);
+        });
+        lookupListItems.appendChild(frag);
+        lookupList.className = 'lookup-list open';
+      })
+      .catch(function (err) {
+        lookupResult.className = 'lookup-result open not-found';
+        lookupResHeadline.textContent = '검색 실패';
+        lookupResBody.classList.remove('hidden');
+        lookupResLabel.textContent = '오류 내용';
+        lookupResName.style.display = '';
+        lookupResName.textContent = (err && err.message) ? err.message : String(err);
+        lookupResCode.style.display = 'none';
+        lookupResMeta.textContent = '';
+      })
+      .then(function () {
+        lookingUp = false;
+        lookupBtn.disabled = false;
+      });
+  }
+
+  function handleLookupSubmit() {
+    var raw = String(lookupInput.value || '').trim();
+    if (!raw) {
+      lookupInput.focus();
+      return;
+    }
+    var compact = raw.replace(/[\s\u200B-\u200D\uFEFF]/g, '');
+    // 숫자 8자리 이상이면 바코드 정확 조회, 그 외(한글/영문/짧은 숫자)는 상품명 검색
+    if (/^\d{8,}$/.test(compact)) {
+      performLookup(compact, '');
+    } else {
+      performNameSearch(raw);
+    }
+  }
+
   function performLookup(rawCode, fmt) {
     if (lookingUp) return;
     var code = String(rawCode || '').replace(/[\s\u200B-\u200D\uFEFF]/g, '');
@@ -2775,6 +2996,8 @@
 
     lookingUp = true;
     lookupBtn.disabled = true;
+    lookupList.className = 'lookup-list';
+    lookupListItems.innerHTML = '';
     lookupResult.className = 'lookup-result open';
     lookupResHeadline.textContent = '상품DB에서 조회 중…';
     lookupResBody.classList.remove('hidden');
@@ -2856,14 +3079,12 @@
 
   lookupScanBtn.addEventListener('click', openScannerForLookup);
 
-  lookupBtn.addEventListener('click', function () {
-    performLookup(lookupInput.value, '');
-  });
+  lookupBtn.addEventListener('click', handleLookupSubmit);
 
   lookupInput.addEventListener('keydown', function (e) {
     if (e.key === 'Enter') {
       e.preventDefault();
-      performLookup(lookupInput.value, '');
+      handleLookupSubmit();
     }
   });
 </script>
