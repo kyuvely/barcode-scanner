@@ -1504,12 +1504,29 @@
     } catch (e) {}
   }
 
+  function resetLookupView() {
+    lookupInput.value = '';
+    lookupResult.className = 'lookup-result';
+    lookupResHeadline.textContent = '';
+    lookupResName.textContent = '';
+    lookupResCode.textContent = '';
+    lookupResMeta.textContent = '';
+    lookupList.className = 'lookup-list';
+    lookupListHead.textContent = '';
+    lookupListItems.innerHTML = '';
+  }
+
   function showView(viewName, historyMode) {
     // historyMode: 'push' | 'replace' | 'none'
+    var prevView = currentView;
     currentView = viewName;
     viewHome.classList.toggle('active', viewName === 'home');
     viewRegister.classList.toggle('active', viewName === 'register');
     viewLookup.classList.toggle('active', viewName === 'lookup');
+
+    if (prevView === 'lookup' && viewName !== 'lookup') {
+      resetLookupView();
+    }
 
     try {
       var targetUrl = getViewUrl(viewName);
