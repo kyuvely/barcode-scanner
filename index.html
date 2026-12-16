@@ -851,6 +851,23 @@
   }
   #photoResultCard.ok #photoResultValue { color: #6ee7b7; }
   #photoResultCard.fail #photoResultValue { font-size: 15px; font-weight: 700; letter-spacing: 0; color: #fda4af; }
+  #photoProductBox {
+    display: none;
+    width: 100%;
+    max-width: 440px;
+    background: rgba(59, 130, 246, 0.16);
+    border: 1.5px solid rgba(96, 165, 250, 0.55);
+    border-radius: 14px;
+    padding: 13px 16px;
+    text-align: center;
+    font-size: 20px;
+    font-weight: 800;
+    color: #ffffff;
+    word-break: break-word;
+    line-height: 1.35;
+    letter-spacing: -0.02em;
+  }
+  #photoProductBox.show { display: block; }
   #photoManualBox {
     display: none;
     width: 100%;
@@ -1231,6 +1248,7 @@
       <div id="photoResultLabel">사진 분석 결과</div>
       <div id="photoResultValue">분석 중…</div>
     </div>
+    <div id="photoProductBox"></div>
     <div id="photoManualBox">
       <input id="photoManualInput" type="text" inputmode="numeric" placeholder="바코드 번호 직접 입력" autocomplete="off">
       <button id="photoManualApplyBtn" type="button">입력</button>
@@ -1322,6 +1340,7 @@
   var photoResultCard = document.getElementById('photoResultCard');
   var photoResultLabel = document.getElementById('photoResultLabel');
   var photoResultValue = document.getElementById('photoResultValue');
+  var photoProductBox = document.getElementById('photoProductBox');
   var photoManualBox = document.getElementById('photoManualBox');
   var photoManualInput = document.getElementById('photoManualInput');
   var photoManualApplyBtn = document.getElementById('photoManualApplyBtn');
@@ -1528,6 +1547,9 @@
     photoResultLabel.style.display = '';
     photoResultLabel.textContent = '사진 분석 결과';
     photoResultValue.textContent = '';
+    photoProductBox.textContent = '';
+    photoProductBox.classList.remove('show');
+    scanTargetLabel.style.visibility = '';
     readerWrap.style.display = 'flex';
     liveHintWrap.style.display = '';
     if (photoPreviewUrl) {
@@ -1785,6 +1807,15 @@
       photoResultLabel.style.display = 'none';
       photoResultLabel.textContent = '';
       photoResultValue.textContent = formatBarcode(pendingPhotoCode, fmt);
+      if (scanMode === 'register' && activeIndex >= 0 && items[activeIndex]) {
+        scanTargetLabel.style.visibility = 'hidden';
+        photoProductBox.textContent = items[activeIndex].name;
+        photoProductBox.classList.add('show');
+      } else {
+        scanTargetLabel.style.visibility = '';
+        photoProductBox.textContent = '';
+        photoProductBox.classList.remove('show');
+      }
       photoConfirmBtn.textContent = (scanMode === 'lookup') ? '조회' : '바로전송';
       photoConfirmBtn.classList.add('show');
       photoRetakeBtn.textContent = '다시스캔';
@@ -1880,6 +1911,15 @@
     readerWrap.style.display = 'none';
     liveHintWrap.style.display = 'none';
     photoReview.classList.add('open');
+    if (scanMode === 'register' && activeIndex >= 0 && items[activeIndex]) {
+      scanTargetLabel.style.visibility = 'hidden';
+      photoProductBox.textContent = items[activeIndex].name;
+      photoProductBox.classList.add('show');
+    } else {
+      scanTargetLabel.style.visibility = '';
+      photoProductBox.textContent = '';
+      photoProductBox.classList.remove('show');
+    }
 
     pendingPhotoCode = '';
     pendingPhotoFmt = '';
