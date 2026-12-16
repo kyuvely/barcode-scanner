@@ -818,6 +818,29 @@
     white-space: nowrap;
     border: 1px solid rgba(255, 255, 255, 0.18);
   }
+  #focusRing {
+    position: absolute;
+    width: 68px;
+    height: 68px;
+    margin-left: -34px;
+    margin-top: -34px;
+    border: 2.5px solid #facc15;
+    border-radius: 14px;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+    pointer-events: none;
+    z-index: 12;
+    opacity: 0;
+    transform: scale(1.25);
+  }
+  #focusRing.active {
+    animation: focusPulse 0.75s ease-out forwards;
+  }
+  @keyframes focusPulse {
+    0%   { opacity: 0.95; transform: scale(1.28); }
+    30%  { opacity: 1;    transform: scale(0.95); }
+    65%  { opacity: 0.9;  transform: scale(1.0); }
+    100% { opacity: 0;    transform: scale(1.0); }
+  }
   #overlay .hint {
     position: absolute;
     left: 0;
@@ -1303,7 +1326,8 @@
   </header>
   <div id="readerWrap" style="position:relative; flex:1; width:100%; display:flex; overflow:hidden;">
     <div id="reader"></div>
-    <div id="scanGuideLabel">네모 영역 안에 바코드를 맞춰주세요</div>
+    <div id="scanGuideLabel">바코드를 맞추고 흐리면 화면을 터치하세요</div>
+    <div id="focusRing" aria-hidden="true"></div>
   </div>
   <div class="hint" id="liveHintWrap">
     <div id="hintMain" role="status" aria-live="polite">바코드를 화면에 비춰주세요</div>
@@ -1404,6 +1428,8 @@
   var hintSub = document.getElementById('hintSub');
   var readerWrap = document.getElementById('readerWrap');
   var readerEl = document.getElementById('reader');
+  var focusRing = document.getElementById('focusRing');
+  var focusResetTimer = null;
   var reviewSource = 'photo'; // 'live' | 'photo'
   var liveHintWrap = document.getElementById('liveHintWrap');
   var photoBtn = document.getElementById('photoBtn');
@@ -1619,7 +1645,88 @@
     photoBtn.classList.toggle('show', photoBtnSticky);
   }
 
+  function triggerTapToFocus(clientX, clientY) {
+    if (!scanning) return;
+    var rect = readerWrap.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    var x = clientX - rect.left;
+    var y = clientY - rect.top;
+    if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
+
+    // 시각적 초점 링 표시
+    focusRing.style.left = x + 'px';
+    focusRing.style.top = y + 'px';
+    focusRing.classList.remove('active');
+    void focusRing.offsetWidth;
+    focusRing.classList.add('active');
+    if (navigator.vibrate) { try { navigator.vibrate(15); } catch (e) {} }
+
+    var normX = Math.max(0, Math.min(1, x / rect.width));
+    var normY = Math.max(0, Math.min(1, y / rect.height));
+
+    var v = document.querySelector('#reader video');
+    var track = null;
+    try {
+      if (v && v.srcObject && v.srcObject.getVideoTracks) {
+        var tracks = v.srcObject.getVideoTracks();
+        if (tracks && tracks.length) track = tracks[0];
+      }
+    } catch (e) {}
+
+    if (!track || !track.applyConstraints) return;
+
+    var caps = {};
+    try {
+      if (track.getCapabilities) caps = track.getCapabilities() || {};
+    } catch (e) {}
+
+    var modes = Array.isArray(caps.focusMode) ? caps.focusMode : [];
+    var hasPOI = !!caps.pointsOfInterest;
+
+    if (focusResetTimer) {
+      clearTimeout(focusResetTimer);
+      focusResetTimer = null;
+    }
+
+    var firstConstraint = {};
+    if (hasPOI) {
+      firstConstraint.pointsOfInterest = [{ x: normX, y: normY }];
+    }
+
+    if (modes.indexOf('single-shot') !== -1) {
+      firstConstraint.focusMode = 'single-shot';
+      track.applyConstraints({ advanced: [firstConstraint] }).catch(function () {});
+      if (modes.indexOf('continuous') !== -1) {
+        focusResetTimer = setTimeout(function () {
+          if (!scanning) return;
+          track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function () {});
+        }, 700);
+      }
+    } else if (modes.indexOf('manual') !== -1 && modes.indexOf('continuous') !== -1) {
+      firstConstraint.focusMode = 'manual';
+      track.applyConstraints({ advanced: [firstConstraint] }).catch(function () {});
+      focusResetTimer = setTimeout(function () {
+        if (!scanning) return;
+        track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function () {});
+      }, 250);
+    } else if (modes.indexOf('continuous') !== -1 || hasPOI) {
+      if (modes.indexOf('continuous') !== -1) firstConstraint.focusMode = 'continuous';
+      track.applyConstraints({ advanced: [firstConstraint] }).catch(function () {});
+    } else {
+      track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function () {});
+    }
+  }
+
+  readerWrap.addEventListener('click', function (e) {
+    triggerTapToFocus(e.clientX, e.clientY);
+  });
+
   function stopCamera() {
+    if (focusResetTimer) {
+      clearTimeout(focusResetTimer);
+      focusResetTimer = null;
+    }
     stopAnalyze();
     if (!scanner || !scanning) return Promise.resolve();
     scanning = false;
