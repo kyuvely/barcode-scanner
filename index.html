@@ -784,15 +784,41 @@
     font-size: 16px;
     background: rgba(0, 0, 0, 0.45);
   }
-  #overlay .target-label { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #overlay .target-label { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+  #overlay .hdr-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+  #overlay .cam-ctrl-btn {
+    background: rgba(255, 255, 255, 0.14);
+    color: #e2e8f0;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 9px;
+    padding: 8px 10px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    flex: none;
+  }
+  #overlay .cam-ctrl-btn:active { transform: scale(0.95); }
+  #overlay .cam-ctrl-btn.active {
+    background: #facc15;
+    color: #0f172a;
+    border-color: #facc15;
+  }
+  #overlay .cam-ctrl-btn.hidden { display: none; }
   #overlay .close {
     background: rgba(255, 255, 255, 0.18);
     color: #fff;
     border: 0;
     border-radius: 10px;
-    padding: 9px 16px;
+    padding: 8px 14px;
     font: inherit;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 700;
     cursor: pointer;
     flex: none;
@@ -1322,7 +1348,11 @@
 <div id="overlay" role="dialog" aria-modal="true" aria-label="바코드 스캔 카메라">
   <header>
     <span class="target-label" id="scanTargetLabel">바코드 스캔</span>
-    <button class="close" id="closeBtn" type="button">닫기</button>
+    <div class="hdr-actions">
+      <button class="cam-ctrl-btn" id="zoomBtn" type="button" aria-label="줌 전환">1x</button>
+      <button class="cam-ctrl-btn" id="focusResetBtn" type="button" aria-label="초점 리셋">초점리셋</button>
+      <button class="close" id="closeBtn" type="button">닫기</button>
+    </div>
   </header>
   <div id="readerWrap" style="position:relative; flex:1; width:100%; display:flex; overflow:hidden;">
     <div id="reader"></div>
@@ -1430,6 +1460,9 @@
   var readerEl = document.getElementById('reader');
   var focusRing = document.getElementById('focusRing');
   var focusResetTimer = null;
+  var zoomBtn = document.getElementById('zoomBtn');
+  var focusResetBtn = document.getElementById('focusResetBtn');
+  var isZoomed = false;
   var reviewSource = 'photo'; // 'live' | 'photo'
   var liveHintWrap = document.getElementById('liveHintWrap');
   var photoBtn = document.getElementById('photoBtn');
@@ -1722,6 +1755,64 @@
     triggerTapToFocus(e.clientX, e.clientY);
   });
 
+  function setCamControlsVisible(visible) {
+    zoomBtn.classList.toggle('hidden', !visible);
+    focusResetBtn.classList.toggle('hidden', !visible);
+  }
+
+  function applyZoomLevel(wantZoomed) {
+    var v = document.querySelector('#reader video');
+    var track = null;
+    try {
+      if (v && v.srcObject && v.srcObject.getVideoTracks) {
+        var tracks = v.srcObject.getVideoTracks();
+        if (tracks && tracks.length) track = tracks[0];
+      }
+    } catch (e) {}
+
+    if (!track || !track.applyConstraints) return false;
+
+    var caps = {};
+    try {
+      if (track.getCapabilities) caps = track.getCapabilities() || {};
+    } catch (e) {}
+
+    if (!caps.zoom) {
+      return false;
+    }
+
+    var minZ = (typeof caps.zoom.min === 'number') ? caps.zoom.min : 1;
+    var maxZ = (typeof caps.zoom.max === 'number') ? caps.zoom.max : 1;
+    var targetZ = wantZoomed ? Math.min(2, maxZ) : minZ;
+
+    track.applyConstraints({ advanced: [{ zoom: targetZ }] }).catch(function () {});
+    isZoomed = wantZoomed && targetZ > minZ;
+    zoomBtn.textContent = isZoomed ? (targetZ >= 1.9 ? '2x' : targetZ.toFixed(1) + 'x') : '1x';
+    zoomBtn.classList.toggle('active', isZoomed);
+    return true;
+  }
+
+  zoomBtn.addEventListener('click', function () {
+    if (!scanning) return;
+    var nextZoom = !isZoomed;
+    var ok = applyZoomLevel(nextZoom);
+    if (!ok) {
+      setHint('이 기기/브라우저는 줌을 지원하지 않아요', 'close');
+    } else if (navigator.vibrate) {
+      try { navigator.vibrate(15); } catch (e) {}
+    }
+  });
+
+  focusResetBtn.addEventListener('click', function () {
+    if (!scanning) return;
+    if (navigator.vibrate) { try { navigator.vibrate(20); } catch (e) {} }
+    var label = scanTargetLabel.textContent || '바코드 스캔';
+    var keepZoom = isZoomed;
+    stopCamera().then(function () {
+      startScannerOverlay(label, true, keepZoom);
+    });
+  });
+
   function stopCamera() {
     if (focusResetTimer) {
       clearTimeout(focusResetTimer);
@@ -1747,6 +1838,7 @@
     photoProductBox.textContent = '';
     photoProductBox.classList.remove('show');
     scanTargetLabel.style.visibility = '';
+    setCamControlsVisible(true);
     readerWrap.style.display = 'flex';
     liveHintWrap.style.display = '';
     if (photoPreviewUrl) {
@@ -1979,6 +2071,7 @@
 
     stopCamera().then(function () {
       reviewSource = 'live';
+      setCamControlsVisible(false);
       readerWrap.style.display = 'none';
       liveHintWrap.style.display = 'none';
       photoReview.classList.add('open');
@@ -2105,6 +2198,7 @@
     reviewSource = 'photo';
     photoRetakeBtn.textContent = '재촬영';
     photoPreviewImg.style.display = 'block';
+    setCamControlsVisible(false);
     readerWrap.style.display = 'none';
     liveHintWrap.style.display = 'none';
     photoReview.classList.add('open');
@@ -2323,7 +2417,10 @@
     startScannerOverlay(itemName);
   }
 
-  function startScannerOverlay(labelText, skipHistoryPush) {
+  function startScannerOverlay(labelText, skipHistoryPush, preserveZoom) {
+    isZoomed = !!preserveZoom;
+    zoomBtn.textContent = '1x';
+    zoomBtn.classList.remove('active');
     scanTargetLabel.textContent = labelText;
 
     photoBtnSticky = false;
@@ -2383,6 +2480,9 @@
         setHint('바코드를 화면에 비춰주세요', '');
         hintSub.textContent = HAS_NATIVE ? '인식 엔진: 기기 내장 (상품 바코드 전용)' : '인식 엔진: 기본(ZXing · 상품 바코드 전용)';
         try { scanner.applyVideoConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function () {}); } catch (e) {}
+        if (preserveZoom) {
+          applyZoomLevel(true);
+        }
         startAnalyze();
       })
       .catch(function (err) {
