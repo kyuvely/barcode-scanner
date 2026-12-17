@@ -802,52 +802,39 @@
   #reader #qr-shaded-region {
     border-color: rgba(0, 0, 0, 0.58) !important;
   }
-  #scanGuideLabel {
-    position: absolute;
-    left: 50%;
-    top: 16px;
-    transform: translateX(-50%);
-    z-index: 5;
-    pointer-events: none;
-    background: rgba(15, 23, 42, 0.74);
-    color: #ffffff;
-    font-size: 13px;
-    font-weight: 700;
-    padding: 6px 14px;
-    border-radius: 999px;
-    white-space: nowrap;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-  }
   #camCtrlBar {
     position: absolute;
     left: 50%;
-    top: 54px;
+    top: 18px;
     transform: translateX(-50%);
     z-index: 15;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
   }
   #camCtrlBar.hidden { display: none; }
   .cam-ctrl-btn {
-    background: rgba(15, 23, 42, 0.72);
-    color: #f1f5f9;
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    border-radius: 999px;
-    padding: 6px 13px;
+    background: rgba(15, 23, 42, 0.84);
+    color: #ffffff;
+    border: 1.5px solid rgba(255, 255, 255, 0.32);
+    border-radius: 12px;
+    padding: 9px 16px;
     font: inherit;
-    font-size: 12px;
-    font-weight: 700;
+    font-size: 14px;
+    font-weight: 800;
     cursor: pointer;
     white-space: nowrap;
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
   }
   .cam-ctrl-btn:active { transform: scale(0.95); }
   .cam-ctrl-btn.active {
     background: #facc15;
     color: #0f172a;
-    border-color: #facc15;
+    border-color: #fde047;
+    box-shadow: 0 4px 14px rgba(250, 204, 21, 0.4);
   }
   #focusRing {
     position: absolute;
@@ -1357,7 +1344,6 @@
   </header>
   <div id="readerWrap" style="position:relative; flex:1; width:100%; display:flex; overflow:hidden;">
     <div id="reader"></div>
-    <div id="scanGuideLabel">바코드를 맞추고 흐리면 화면을 터치하세요</div>
     <div id="camCtrlBar">
       <button class="cam-ctrl-btn" id="zoomBtn" type="button" aria-label="줌 전환">1x</button>
       <button class="cam-ctrl-btn" id="focusResetBtn" type="button" aria-label="초점 리셋">초점리셋</button>
